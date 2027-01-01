@@ -1,5 +1,2 @@
-# Keep JNI native bridge methods intact
--keep class com.rustplay.video.RustCore {
-    native <methods>;
-    public static <methods>;
-}
+-keep class io.github.rosemoe.sora.** { *; }
+-keep class com.yweb.ide.** { *; }

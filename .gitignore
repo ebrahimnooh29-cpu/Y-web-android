@@ -1,19 +1,18 @@
-# Gradle & Android
 *.iml
-.gradle/
+.gradle
 /local.properties
 /.idea/
 .DS_Store
-/build/
-/app/build/
-/captures/
-.externalNativeBuild/
-.cxx/
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+*.jks
+*.keystore
+keystore.properties
+.git-credentials
+.yweb_backups/
+.yweb_trash/
 *.apk
 *.aab
-*.ap_
-*.dex
-
-# Rust Core
-/rust_core/target/
-/app/src/main/jniLibs/

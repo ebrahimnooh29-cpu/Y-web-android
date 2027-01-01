@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>دليل Y-web v4.2 الشامل للطلاب</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #162032;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+      --code-bg: #0b1120;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0b1120 0%, #1e1b4b 60%, #0f172a 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 28px 20px;
+    }
+
+    .container {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .search-bar {
+      margin-top: 18px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .search-bar input {
+      flex: 1 1 260px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      color: var(--text);
+      font-size: 15px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 20px 0 14px;
+    }
+
+    .tab-btn {
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .tab-btn.active {
+      background: var(--accent-2);
+      border-color: var(--accent-2);
+      color: #fff;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+
+    .card h2, .card h3 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      color: var(--accent);
+    }
+
+    .card p {
+      margin: 0 0 10px;
+      color: var(--text);
+      font-size: 14.5px;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      overflow-x: auto;
+      direction: ltr;
+      text-align: left;
+      font-size: 13px;
+      margin: 8px 0 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 13.5px;
+      text-decoration: none;
+    }
+
+    .btn.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 10px 0;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      margin: 2px;
+    }
+
+    .alert {
+      border-right: 4px solid var(--warn);
+      background: rgba(245, 158, 11, 0.12);
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin: 12px 0;
+      font-size: 14px;
+    }
+
+    .alert.danger {
+      border-right-color: var(--danger);
+      background: rgba(239, 68, 68, 0.12);
+    }
+
+    .panel-section {
+      display: none;
+      margin-bottom: 36px;
+    }
+
+    .panel-section.active {
+      display: block;
+    }
+
+    .checklist label {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .checklist input {
+      margin-top: 4px;
+      accent-color: var(--ok);
+    }
+
+    .field-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .field-row input, .field-row select {
+      flex: 1 1 180px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      background: var(--ok);
+      color: #052e16;
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 10px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 999;
+    }
+
+    .toast.show { opacity: 1; }
+
+    ul {
+      margin: 6px 0 10px;
+      padding-right: 20px;
+      font-size: 14px;
+    }
+
+    li { margin-bottom: 5px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <span class="badge">Y-web v4.2 • دليل تفاعلي محدّث (v2)</span>
+      <h1>مرحباً بك في بيئة Y-web</h1>
+      <p class="subtitle">دليل عملي للإعدادات والتحرير والمعاينة وخطوات Termux وGitHub وتكوين طلب Gemini؛ توفر وظائف التطبيق والأزرار يختلف حسب النسخة، فتحقق منها قبل الاعتماد.</p>
+
+      <div class="search-bar">
+        <input id="searchInput" type="search" placeholder="ابحث في الشروحات والأوامر (مثال: Termux, Gemini, Tab, GitHub, open with, SQL)...">
+        <button class="btn primary" type="button" onclick="resetFilters()">إظهار الكل</button>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-target="sec-overview" onclick="switchTab(this)">نظرة عامة</button>
+        <button class="tab-btn" data-target="sec-termux" onclick="switchTab(this)">Termux و MariaDB</button>
+        <button class="tab-btn" data-target="sec-ai" onclick="switchTab(this)">مساعد Gemini</button>
+        <button class="tab-btn" data-target="sec-github" onclick="switchTab(this)">GitHub والعمل الجماعي</button>
+        <button class="tab-btn" data-target="sec-checklist" onclick="switchTab(this)">قائمة تحديث v4.2</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- نظرة عامة -->
+    <section id="sec-overview" class="panel-section active">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>1. مساحة العمل والتخزين</h2>
+          <p>تُحفظ مشاريعك في مجلد مشترك يسهل الوصول إليه من التطبيق ومن Termux مباشرةً:</p>
+          <pre>/storage/emulated/0/Download/YwebWorkspace</pre>
+          <p class="muted">تأكد من منح صلاحية الوصول إلى الملفات، وتجنّب المسافات في أسماء ملفات CSS/HTML (مثلاً استخدم <code>style_home4.css</code>).</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>2. الإعدادات والتحكم السريع</h2>
+          <ul>
+            <li><strong>حجم الخط:</strong> مدمج في صف واحد بأزرار <code>-</code> و<code>+</code> داخل الإعدادات.</li>
+            <li><strong>الأشرطة السفلية:</strong> يمكنك تعطيل شريط الاقتراحات وشريط الرموز/Tab بشكل مستقل.</li>
+            <li><strong>أزرار الصوت:</strong> تحريك المؤشر يمين/يسار بسهولة أثناء الكتابة.</li>
+            <li><strong>الرجوع والتالي (Undo/Redo):</strong> يشمل التعديلات والإصلاح السريع مع مساحة لمس أوسع وسجل أوضح.</li>
+          </ul>
+        </article>
+
+        <article class="card searchable">
+          <h2>3. التحرير ووسوم PHP المختصرة</h2>
+          <p>يدعم المحلل اللغوي ملفات الويب و<strong>PHP المختلط مع HTML</strong>، بما في ذلك الوسوم القصيرة <code>&lt;? ... ?&gt;</code> و<code>&lt;?= ... ?&gt;</code> مع استثناء <code>&lt;?xml</code>.</p>
+          <p class="muted">كما يدعم المحرر إكمال الكلمة/القالب بزر <code>Tab</code> وتخصيص شريط الرموز حسب امتداد الملف.</p>
+          <div class="alert">ملاحظة: أزل الوسم الفارغ <code>&lt;? ?&gt;</code> من أعلى صفحات HTML الثابتة لتفادي أي سلوك غير متوقع.</div>
+        </article>
+
+        <article class="card searchable">
+          <h2>4. المعاينة ووضع الحاسوب وفتح الملفات</h2>
+          <ul>
+            <li>استخدم زر <strong>معاينة</strong> لعرض صفحات الويب، وفعّل زر <strong>وضع الحاسوب</strong> لتبديل <code>User-Agent</code>.</li>
+            <li>عند فتح ملف كود من مدير الملفات، يظهر <strong>Y-web</strong> في قائمة «فتح بواسطة» عبر <code>AndroidManifest.xml</code>.</li>
+            <li>إذا كان الملف خارج مساحة العمل، يظهر تنبيه واضح قبل الحفظ أو النسخ إلى <code>YwebWorkspace</code>.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Termux و MariaDB -->
+    <section id="sec-termux" class="panel-section">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>1. تجهيز Termux وتثبيت PHP وMariaDB</h2>
+          <p>هذه خطوات تشغيل يدوية من طرفية Termux. لا تفترض وجود تكامل تلقائي مع التطبيق؛ استخدم <code>RUN_COMMAND</code> فقط إذا تحققت من دعمه في نسخة التطبيق المثبتة لديك.</p>
+          <pre id="cmdInstall">pkg update -y && pkg upgrade -y
+pkg install php mariadb -y
+termux-setup-storage
+mkdir -p "$HOME/storage/downloads/YwebWorkspace"
+# عند الحاجة إلى سماح Termux: أضف allow-external-apps = true مرة واحدة إلى ~/.termux/termux.properties
+termux-reload-settings</pre>
+          <button class="btn primary" type="button" onclick="copyText('cmdInstall')">نسخ أوامر التجهيز</button>
+          <p class="muted">وافق على نافذة صلاحية التخزين. تحقق من المسار الفعلي عبر <code>ls "$HOME/storage/downloads"</code>، ولا تكرر إضافة سطر السماح إلى الملف عند كل تشغيل.</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>2. تهيئة MariaDB وتشغيلها</h2>
+          <p>أنشئ مجلد البيانات مرة واحدة، ثم ابدأ الخادم في Termux كمستخدم Termux العادي (لا تستخدم <code>sudo</code>):</p>
+          <pre id="cmdMaria">mariadb-install-db --datadir="$PREFIX/var/lib/mysql"
+mariadbd-safe --datadir="$PREFIX/var/lib/mysql" &amp;
+sleep 2
+mariadb-admin -u root ping
+mariadb -u root</pre>
+          <button class="btn primary" type="button" onclick="copyText('cmdMaria')">نسخ أوامر MariaDB</button>
+          <div class="alert">إذا ظهر خطأ اتصال <code>mysqli</code> بمقبس عند استخدام <code>localhost</code>، جرّب TCP صراحةً: <code>127.0.0.1</code> والمنفذ <code>3306</code>. تحقق أولاً من أن <code>mariadbd-safe</code> يعمل وأن اختبار <code>mariadb-admin ... ping</code> ينجح.</div>
+          <pre>mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+$db = new mysqli('127.0.0.1', 'root', '', 'stydent_school', 3306);
+$db-&gt;set_charset('utf8mb4');</pre>
+          <p class="muted">مثال إعداد PHP؛ عدّل اسم المستخدم/كلمة المرور واسم القاعدة وفق إعدادك. لا تفترض أن كلمة مرور root فارغة إن كنت قد عيّنت واحدة.</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>3. إنشاء قاعدة واستيراد SQL وتصديره</h2>
+          <p>اختر طريقة واحدة للاستيراد بحسب محتوى الملف؛ افحصه أولاً فقد يحتوي على أوامر إنشاء قاعدة أو اختيارها.</p>
+          <pre id="cmdImport">cd "$HOME/storage/downloads/YwebWorkspace"
+ls -l stydent_school.sql
+# إذا كان الملف لا ينشئ قاعدة البيانات بنفسه:
+mariadb -u root -e "CREATE DATABASE IF NOT EXISTS stydent_school CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+mariadb -u root stydent_school &lt; stydent_school.sql
+# إذا كان الملف يحتوي CREATE DATABASE/USE، نفّذه من دون اسم قاعدة:
+# mariadb -u root &lt; stydent_school.sql</pre>
+          <button class="btn primary" type="button" onclick="copyText('cmdImport')">نسخ أوامر الاستيراد</button>
+          <pre id="cmdExport">cd "$HOME/storage/downloads/YwebWorkspace"
+mkdir -p backups
+mariadb-dump -u root --single-transaction --routines --triggers stydent_school &gt; "backups/stydent_school-$(date +%Y%m%d-%H%M%S).sql"
+ls -lh backups/</pre>
+          <button class="btn" type="button" onclick="copyText('cmdExport')">نسخ أمر النسخ الاحتياطي</button>
+          <div class="alert danger">لا ترفع ملفات SQL التي تحتوي بيانات شخصية أو أسراراً إلى مستودع عام. احفظ النسخ الاحتياطية خارج Git، ولا تضع كلمات المرور داخل سطر الأوامر أو الشيفرة المرفوعة. عاين أوامر SQL ومصدرها قبل الاستيراد؛ فقد ينفذ الملف أوامر تغيّر البيانات أو المخطط.</div>
+        </article>
+
+        <article class="card searchable">
+          <h2>4. تشغيل PHP والتحقق من المسار</h2>
+          <p>شغّل الخادم من جذر المشروع، واجعل <code>-t</code> يشير إلى المجلد الذي يحتوي الملفات المطلوبة. اترك هذه الجلسة مفتوحة أثناء الاختبار:</p>
+          <pre id="cmdRun">cd "$HOME/storage/downloads/YwebWorkspace"
+php -S 127.0.0.1:8000 -t "$HOME/storage/downloads/YwebWorkspace"
+# من جلسة Termux ثانية (ثبّت curl إن لم يكن متاحاً):
+curl -i http://127.0.0.1:8000/
+curl -i http://127.0.0.1:8000/api.php</pre>
+          <button class="btn primary" type="button" onclick="copyText('cmdRun')">نسخ أمر التشغيل والتحقق</button>
+          <ul>
+            <li><strong>404:</strong> افحص <code>pwd</code> و<code>ls</code> واسم الملف وحالة الأحرف، ثم صحّح مسار <code>-t</code>. إن كانت الملفات داخل <code>YwebWorkspace/myproject</code> فإما استخدم <code>-t "$HOME/storage/downloads/YwebWorkspace/myproject"</code> أو اطلب المسار المتداخل الصحيح في الرابط.</li>
+            <li><strong>المنفذ 8000 مشغول:</strong> أوقف الخادم السابق بـ<code>Ctrl+C</code> أو استخدم <code>8001</code>، ثم حدّث عنوان الطلب في الصفحة إلى المنفذ نفسه. أوقف الخادم بـ<code>Ctrl+C</code> عند الانتهاء.</li>
+            <li><strong>المعاينة القديمة في WebView:</strong> أعد التحميل، وامسح بيانات/ذاكرة التخزين المؤقت للمعاينة من إعدادات التطبيق إن توفرت، أو اختبر بعنوان يتضمن <code>?v=2</code>. لا يعني ذلك أن خياراً معيناً لمسح الكاش موجود في كل إصدار.</li>
+          </ul>
+        </article>
+
+        <article class="card searchable">
+          <h2>5. أخطاء mysqli وJSON وملف api.php</h2>
+          <ul>
+            <li><strong>خطأ socket مع <code>localhost</code>:</strong> استخدم اتصال TCP إلى <code>127.0.0.1:3306</code>، وتحقق من تشغيل MariaDB وبيانات الاعتماد واسم القاعدة. لا يكفي تبديل المضيف إذا كان الخادم متوقفاً.</li>
+            <li><strong><code>Unexpected token '&lt;'</code> عند قراءة JSON:</strong> غالباً استقبلت صفحة HTML لخطأ 404 أو تحذير PHP بدلاً من JSON. افحص عنوان <code>api.php</code> واستجابة الشبكة ومخرجات طرفية PHP، وأزل أي HTML أو تحذيرات مطبوعة قبل الجسم.</li>
+          </ul>
+          <p>نمط استجابة آمن ومختصر لملف <code>api.php</code>؛ سجّل التفاصيل داخلياً وأعد رسالة عامة، ولا تطبع أسرار قاعدة البيانات:</p>
+          <pre>&lt;?php
+header('Content-Type: application/json; charset=utf-8');
+try {
+    // نفّذ العملية وتحقق من المدخلات هنا.
+    echo json_encode(['ok' =&gt; true], JSON_UNESCAPED_UNICODE);
+} catch (Throwable $e) {
+    http_response_code(500);
+    error_log($e);
+    echo json_encode(['ok' =&gt; false, 'error' =&gt; 'تعذر تنفيذ الطلب'], JSON_UNESCAPED_UNICODE);
+}</pre>
+          <p class="muted">على جهة العميل، افحص <code>response.ok</code> و<code>Content-Type</code> قبل <code>response.json()</code>. لا تعرض رسائل الاستثناء أو SQL للمستخدم.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- مساعد Gemini -->
+    <section id="sec-ai" class="panel-section">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>ضبط مساعد الذكاء الاصطناعي على Gemini</h2>
+          <p>لا تضع مفتاح API في المستودع أو ملفات الواجهة المنشورة. حقل هذه الصفحة مؤقت في الذاكرة، وزر توليد الرابط يحدّث عنوان النموذج فقط؛ لا يرسل طلباً إلى Gemini ولا يثبت وجود تكامل فعلي داخل التطبيق. أرسل الطلب من جهة موثوقة/خادم عند بناء تكامل حقيقي.</p>
+          <div class="field-row">
+            <select id="geminiModel">
+              <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+            </select>
+            <input id="geminiKey" type="password" placeholder="الصق مفتاح Gemini API محلياً للتجربة">
+          </div>
+          <div class="field-row">
+            <button class="btn primary" type="button" onclick="previewGeminiConfig()">توليد رابط الاختبار</button>
+            <button class="btn" type="button" onclick="copyText('geminiEndpoint')">نسخ Endpoint</button>
+          </div>
+          <pre id="geminiEndpoint">https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent</pre>
+          <p class="muted" id="geminiStatus">الأخطاء الشائعة: 401/403 (مفتاح غير صالح)، 404 (نموذج/مسار خاطئ)، 429 (تجاوز الحصة).</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- GitHub والعمل الجماعي -->
+    <section id="sec-github" class="panel-section">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>الأزرار والعمليات داخل خانة GitHub</h2>
+          <p>إرشادات عامة لربط مجلد مشروع بمستودع GitHub. أسماء الأزرار أو عمليات السحب/الرفع المذكورة أدناه لا تؤكد توفرها في نسخة التطبيق لديك؛ تحقق من الواجهة والنسخة المثبتة قبل الاعتماد عليها. يمكن تنفيذ الخطوات يدوياً من Termux:</p>
+          <div class="btn-row">
+            <span class="pill">📁 ربط مجلد</span>
+            <span class="pill">🔗 لصق وكشف الرابط</span>
+            <span class="pill">⬇ Pull (سحب آمن)</span>
+            <span class="pill">⬆ Push (رفع)</span>
+            <span class="pill">🔍 فحص الحالة</span>
+          </div>
+          <ul>
+            <li><strong>تهيئة مجلد مشروع موجود:</strong> نفّذ <code>cd "$HOME/storage/downloads/YwebWorkspace/اسم-المشروع"</code> ثم <code>git init</code> و<code>git remote add origin https://github.com/OWNER/REPO.git</code> إن لم يوجد remote.</li>
+            <li><strong>تحقق قبل المزامنة:</strong> نفّذ <code>git status</code> و<code>git remote -v</code>؛ اسحب التغييرات أولاً بـ<code>git pull --rebase origin main</code>، ثم أضف والتزم وادفع بـ<code>git add .</code> و<code>git commit -m "تحديث المشروع"</code> و<code>git push origin main</code>. استبدل <code>main</code> بفرعك.</li>
+            <li>لنسخ مستودع إلى مجلد جديد: <code>git clone https://github.com/OWNER/REPO.git</code>. راجع التعارضات يدوياً قبل المتابعة ولا تستخدم <code>--force</code> لتجاوزها.</li>
+            <li>أضف ملفات الأسرار والنسخ الخاصة إلى <code>.gitignore</code> (مثل ملفات إعدادات محلية و<code>*.sql</code> إذا احتوت بيانات). لا ترفع رموز GitHub أو مفاتيح Gemini.</li>
+          </ul>
+          <div class="alert danger">
+            <strong>حماية الفريق:</strong> أوامر هذا الدليل عامة؛ لا تفترض وجود نسخ احتياطي تلقائي أو منع تقني لـ<code>git push --force</code> في التطبيق. أنشئ نسخة مستقلة وتحقق من تغييرات الفريق قبل السحب أو الدفع.
+          </div>
+        </article>
+
+        <article class="card searchable">
+          <h2>مولّد أوامر Git للعمل الجماعي</h2>
+          <div class="field-row">
+            <input id="ghUrl" type="text" placeholder="الصق رابط المستودع هنا (مثال: https://github.com/owner/repo)">
+            <input id="ghBranch" type="text" value="main" placeholder="الفرع">
+          </div>
+          <div class="field-row">
+            <button class="btn primary" type="button" onclick="parseAndBuildGit()">تحليل الرابط وتوليد الأوامر</button>
+            <button class="btn" type="button" onclick="copyText('ghCmd')">نسخ الأوامر</button>
+          </div>
+          <p class="muted" id="ghParsed">الحالة: لم يُلصق رابط بعد (سيتم استخراج المالك والمستودع والفرع تلقائياً).</p>
+          <pre id="ghCmd">git status
+git fetch origin
+git pull --rebase origin main
+git add . && git commit -m "sync from Y-web" && git push origin main</pre>
+        </article>
+      </div>
+    </section>
+
+    <!-- قائمة تحديث v4.2 -->
+    <section id="sec-checklist" class="panel-section">
+      <article class="card searchable">
+        <h2>قائمة مراجعة تحديثات Y-web v4.2</h2>
+        <div class="checklist" id="checklistBox">
+          <label><input type="checkbox" checked> إصلاح تلوين PHP المختلط مع HTML ودعم الوسوم القصيرة (&lt;? ?&gt;, &lt;?= ?&gt;)</label>
+          <label><input type="checkbox"> تفعيل سلوك Tab والتكملة المضمنة (Ghost / Inline Completion)</label>
+          <label><input type="checkbox"> إبقاء شارات التبويبات العلوية؛ إزالة شارة الامتداد من الشريط السفلي فقط</label>
+          <label><input type="checkbox"> تصفية PDF والملفات الثنائية من المستكشف</label>
+          <label><input type="checkbox"> طي المجلدات، إخفاؤها، وتثبيت المستكشف</label>
+          <label><input type="checkbox"> توسيع أزرار الرجوع والتالي وضمان عمل Undo بعد الإصلاح السريع</label>
+          <label><input type="checkbox"> ضبط موضع زر الطي في المحرر</label>
+          <label><input type="checkbox"> تعطيل الشريطين السفليين بشكل منفصل من الإعدادات</label>
+          <label><input type="checkbox"> دمج تكبير/تصغير الخط في صف واحد بأزرار - و +</label>
+          <label><input type="checkbox"> الظهور في قائمة «فتح بواسطة» (Open With) عبر AndroidManifest.xml</label>
+          <label><input type="checkbox"> استبدال ضغط المجلد بخانة GitHub الهجينة (ربط مجلد + لصق رابط + Pull/Push آمن + ZIP)</label>
+          <label><input type="checkbox"> التحقق في نسخة التطبيق من زر وضع الحاسوب وتكامل Termux عبر RUN_COMMAND وإعداد Gemini؛ لا تعتمد الميزة قبل اختبارها</label>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">تم النسخ</div>
+
+  <script>
+    function switchTab(btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel-section').forEach(s => s.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.target).classList.add('active');
+    }
+
+    function copyText(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const text = el.innerText;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('تم النسخ إلى الحافظة'));
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast('تم النسخ إلى الحافظة');
+      }
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 1800);
+    }
+
+    function previewGeminiConfig() {
+      const model = document.getElementById('geminiModel').value;
+      const key = document.getElementById('geminiKey').value.trim();
+      const ep = document.getElementById('geminiEndpoint');
+      ep.textContent = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      const status = document.getElementById('geminiStatus');
+      status.textContent = key
+        ? `تم تجهيز النموذج ${model} (المفتاح مدخل محلياً في الذاكرة فقط ولن يُحفظ في الملف).`
+        : `تم تحديث النموذج إلى ${model}. أدخل مفتاح Gemini API محلياً قبل الإرسال.`;
+      showToast('تم تحديث إعداد Gemini');
+    }
+
+    function parseAndBuildGit() {
+      const raw = document.getElementById('ghUrl').value.trim();
+      let branch = document.getElementById('ghBranch').value.trim() || 'main';
+      let slug = 'owner/repo';
+
+      if (raw) {
+        const sshMatch = raw.match(/git@github\.com:([^/]+\/[^/.]+)(?:\.git)?/i);
+        const httpsMatch = raw.match(/github\.com\/([^/]+\/[^/]+?)(?:\.git)?(?:\/tree\/([^/?#]+))?(?:[/?#]|$)/i);
+        if (sshMatch) {
+          slug = sshMatch[1];
+        } else if (httpsMatch) {
+          slug = httpsMatch[1];
+          if (httpsMatch[2]) {
+            branch = httpsMatch[2];
+            document.getElementById('ghBranch').value = branch;
+          }
+        } else if (/^[^/\s]+\/[^/\s]+$/.test(raw)) {
+          slug = raw.replace(/\.git$/i, '');
+        }
+      }
+
+      document.getElementById('ghParsed').textContent = `المستودع المستخرج: ${slug} • الفرع: ${branch}`;
+      document.getElementById('ghCmd').textContent =
+`git status
+git remote set-url origin https://github.com/${slug}.git
+git fetch origin
+git pull --rebase origin ${branch}
+git add . && git commit -m "sync from Y-web" && git push origin ${branch}`;
+      showToast('تم تحليل الرابط وتحديث الأوامر');
+    }
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('.panel-section').forEach(sec => {
+        const cards = sec.querySelectorAll('.searchable');
+        let anyVisible = false;
+        cards.forEach(card => {
+          const match = !q || card.innerText.toLowerCase().includes(q);
+          card.style.display = match ? '' : 'none';
+          if (match) anyVisible = true;
+        });
+        if (q) {
+          sec.classList.toggle('active', anyVisible);
+        }
+      });
+    });
+
+    function resetFilters() {
+      document.getElementById('searchInput').value = '';
+      document.querySelectorAll('.searchable').forEach(card => card.style.display = '');
+      const activeBtn = document.querySelector('.tab-btn.active') || document.querySelector('.tab-btn');
+      switchTab(activeBtn);
+    }
+  </script>
+</body>
+</html>
