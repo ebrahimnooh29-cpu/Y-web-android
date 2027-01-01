@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RustPlay</string>
+    <string name="pick_video_file">Open File</string>
+    <string name="refresh_library">Refresh</string>
+    <string name="analyze_header">Analyze</string>
+    <string name="video_count_format">%d videos found</string>
+    <string name="no_videos_found">No local videos found.
+Tap "Open File" to play any video on your device.</string>
+    <string name="permission_needed_hint">Storage permission is required to scan your local video library.
+You can still tap "Open File" to play videos directly.</string>
+    <string name="permission_denied_toast">Permission denied — you can still use Open File.</string>
+    <string name="invalid_video_uri">Cannot open selected video.</string>
+    <string name="subtitles_btn">SRT</string>
+    <string name="info_btn">Info</string>
+    <string name="rotate_btn">Rotate</string>
+</resources>

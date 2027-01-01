@@ -1,0 +1,18 @@
+[package]
+name = "rustplay_core"
+version = "1.0.0"
+edition = "2021"
+description = "Native Rust engine for RustPlay Android video player"
+
+[lib]
+name = "rustplay_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
