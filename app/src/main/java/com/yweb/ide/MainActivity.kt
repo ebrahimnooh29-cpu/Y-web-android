@@ -1360,6 +1360,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun resetPreviewZoom() {
         try {
+            if (isDesktopPreviewMode) {
+                // Resetting zoom while in desktop mode must return to the
+                // desktop fit scale, not to 100% (which would undo the
+                // 1280px layout). Re-apply the mode and reload.
+                applyPreviewViewportMode(log = false)
+                previewZoomFactor = 1f
+                val pw = (previewWebView.parent as? View)?.width?.takeIf { it > 0 }
+                    ?: resources.displayMetrics.widthPixels
+                val tw = (1280f * resources.displayMetrics.density).toInt().coerceAtLeast(pw)
+                previewZoomBadge.text = "${(pw.toFloat() / tw.toFloat() * 100f).toInt().coerceIn(20, 100)}%"
+                val u = previewWebView.url
+                if (!u.isNullOrBlank() && u != "about:blank") previewWebView.loadUrl(u)
+                toast("تمت إعادة حجم وضع الحاسوب للملاءمة")
+                return
+            }
             if (previewCurrentScale > 0f && previewBaseScale > 0f) {
                 val ratio = (previewBaseScale / previewCurrentScale).coerceIn(0.25f, 4f)
                 previewWebView.zoomBy(ratio)
@@ -4775,12 +4790,13 @@ class MainActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
 
         if (isDesktopPreviewMode) {
-            // Desktop mode (fixed v4.2.1): keep the WebView MATCH_PARENT so its
-            // surface is never larger than the screen (the old code inflated
-            // height to ~4000px+, which exceeded the hardware texture limit
-            // and rendered as a black screen). Instead we shrink the page
-            // visually with a transform scale and let the wide viewport +
-            // desktop UA make media queries see a 1280px-wide layout.
+            // Desktop mode (fixed v4.2.2): the WebView stays MATCH_PARENT.
+            // We do NOT scale the view itself (v4.2.1 did that and the page
+            // appeared shrunk in a corner with dead black space around it).
+            // Instead, with useWideViewPort the page lays out at ~980px CSS;
+            // setInitialScale shrinks that layout so 1280px of content fits
+            // the screen width while the page still fills the whole view
+            // and pans/zooms normally inside it.
             val desktopCssWidth = 1280f
             val targetWidthPx = (desktopCssWidth * density).toInt().coerceAtLeast(parentW)
             val fitScale = (parentW.toFloat() / targetWidthPx.toFloat()).coerceIn(0.2f, 1.0f)
@@ -4789,16 +4805,16 @@ class MainActivity : AppCompatActivity() {
             lp.width = ViewGroup.LayoutParams.MATCH_PARENT
             lp.height = ViewGroup.LayoutParams.MATCH_PARENT
             previewWebView.layoutParams = lp
-            // Scale around the top-start corner; the WebView itself scrolls
-            // internally so the shrunken page stays fully pannable.
-            val rtl = previewWebView.layoutDirection == View.LAYOUT_DIRECTION_RTL
-            previewWebView.pivotX = if (rtl) parentW.toFloat() else 0f
+            previewWebView.scaleX = 1f
+            previewWebView.scaleY = 1f
+            previewWebView.pivotX = 0f
             previewWebView.pivotY = 0f
-            previewWebView.scaleX = fitScale
-            previewWebView.scaleY = fitScale
-            // Software layer avoids the "black screen" rasterization bug when
-            // a scaled WebView is drawn by hardware acceleration.
-            previewWebView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            previewWebView.setLayerType(View.LAYER_TYPE_NONE, null)
+            // Page-level initial scale (takes effect on the reload that
+            // toggleDesktopPreviewMode performs right after this call).
+            try {
+                previewWebView.setInitialScale((fitScale * 100f).toInt().coerceAtLeast(1))
+            } catch (_: Exception) { }
             previewWebView.requestLayout()
 
             if (log) {
@@ -4817,6 +4833,7 @@ class MainActivity : AppCompatActivity() {
             previewWebView.scaleY = 1f
             previewWebView.pivotX = 0f
             previewWebView.pivotY = 0f
+            try { previewWebView.setInitialScale(0) } catch (_: Exception) { }
             previewWebView.requestLayout()
             if (log) {
                 appendConsole("INFO", "وضع الهاتف مفعّل")
@@ -4835,7 +4852,14 @@ class MainActivity : AppCompatActivity() {
         previewCurrentScale = 0f
         previewZoomFactor = 1f
         if (::previewZoomBadge.isInitialized) {
-            previewZoomBadge.text = if (isDesktopPreviewMode) "Desktop" else "100%"
+            // Show the real fit percentage in desktop mode (e.g. "28%") so
+            // the user sees the effective scale instead of a static label.
+            previewZoomBadge.text = if (isDesktopPreviewMode) {
+                val pw = (previewWebView.parent as? View)?.width?.takeIf { it > 0 }
+                    ?: resources.displayMetrics.widthPixels
+                val tw = (1280f * resources.displayMetrics.density).toInt().coerceAtLeast(pw)
+                "${(pw.toFloat() / tw.toFloat() * 100f).toInt().coerceIn(20, 100)}%"
+            } else "100%"
         }
 
         if (isDesktopPreviewMode) {
