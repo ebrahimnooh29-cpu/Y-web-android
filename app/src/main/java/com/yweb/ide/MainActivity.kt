@@ -1108,8 +1108,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         val desktopBtn = TextView(this).apply {
-            text = "🖥"
-            contentDescription = "وضع الحاسوب"
+            text = "📱"
+            contentDescription = "تبديل وضع الهاتف / الحاسوب"
             setTextColor(Color.WHITE)
             textSize = 12f
             setPadding(dp(8), dp(5), dp(8), dp(5))
@@ -1191,10 +1191,20 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
+                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                    super.onPageCommitVisible(view, url)
+                    if (isDesktopPreviewMode) {
+                        applyPreviewViewportMode(log = false)
+                    }
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (!url.isNullOrBlank()) {
                         previewUrlInput.setText(url)
                         appendConsole("INFO", "Loaded: $url")
+                    }
+                    if (isDesktopPreviewMode) {
+                        applyPreviewViewportMode(log = true)
                     }
                 }
 
@@ -4731,23 +4741,65 @@ class MainActivity : AppCompatActivity() {
         toast("تم نسخ الملف إلى ${projectRoot.name}/$cleanName")
     }
 
+    private fun applyPreviewViewportMode(log: Boolean = false) {
+        if (!::previewWebView.isInitialized) return
+        val js = if (isDesktopPreviewMode) {
+            val viewWidthPx = previewWebView.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+            val widthDp = (viewWidthPx / resources.displayMetrics.density).coerceAtLeast(320f)
+            val desktopWidth = 1280
+            val fitScale = (widthDp / desktopWidth.toFloat()).coerceIn(0.2f, 1.0f)
+            val scaleStr = String.format(java.util.Locale.US, "%.3f", fitScale)
+            if (log) {
+                appendConsole("INFO", "وضع الحاسوب مفعّل (viewport: ${desktopWidth}px, scale: $scaleStr)")
+            }
+            "(function(){var h=document.head||document.documentElement;if(!h)return;var m=document.querySelector('meta[name=\"viewport\"]');if(!m){m=document.createElement('meta');m.name='viewport';m.setAttribute('data-yweb-added','1');h.appendChild(m);}else if(!m.hasAttribute('data-yweb-orig')){m.setAttribute('data-yweb-orig',m.getAttribute('content')||'');}m.setAttribute('content','width=$desktopWidth, initial-scale=$scaleStr, minimum-scale=0.1, maximum-scale=5.0, user-scalable=yes');window.dispatchEvent(new Event('resize'));})();"
+        } else {
+            "(function(){var m=document.querySelector('meta[name=\"viewport\"]');if(!m)return;if(m.hasAttribute('data-yweb-added')){m.remove();}else if(m.hasAttribute('data-yweb-orig')){m.setAttribute('content',m.getAttribute('data-yweb-orig')||'');m.removeAttribute('data-yweb-orig');}window.dispatchEvent(new Event('resize'));})();"
+        }
+        previewWebView.evaluateJavascript(js, null)
+    }
+
     private fun toggleDesktopPreviewMode(btn: TextView) {
         isDesktopPreviewMode = !isDesktopPreviewMode
         val s = previewWebView.settings
+        s.useWideViewPort = true
+        s.loadWithOverviewMode = true
+        s.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+        s.textZoom = 100
+        previewWebView.setInitialScale(0)
+        previewBaseScale = 0f
+        previewCurrentScale = 0f
+        previewZoomFactor = 1f
+        if (::previewZoomBadge.isInitialized) {
+            previewZoomBadge.text = "100%"
+        }
+
         if (isDesktopPreviewMode) {
             s.userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-            s.useWideViewPort = true
-            s.loadWithOverviewMode = true
+            btn.text = "🖥"
             btn.background = pillDrawable(colAccent, 6)
-            toast("تم تفعيل وضع الحاسوب")
+            toast("تم تفعيل وضع الحاسوب (1280px)")
+            appendConsole("INFO", "التبديل إلى وضع الحاسوب...")
         } else {
             s.userAgentString = WebSettings.getDefaultUserAgent(this)
-            s.useWideViewPort = true
-            s.loadWithOverviewMode = true
+            btn.text = "📱"
             btn.background = borderedDrawable(colTabInactive, colBorder, 6)
-            toast("تم العودة لوضع الهاتف")
+            toast("تم العودة إلى وضع الهاتف")
+            appendConsole("INFO", "التبديل إلى وضع الهاتف...")
         }
-        previewWebView.reload()
+
+        applyPreviewViewportMode(log = false)
+        previewWebView.clearCache(false)
+        val curUrl = previewWebView.url
+        if (!curUrl.isNullOrBlank() && curUrl != "about:blank") {
+            if (curUrl.contains("#")) {
+                previewWebView.reload()
+            } else {
+                previewWebView.loadUrl(curUrl)
+            }
+        } else {
+            previewWebView.reload()
+        }
     }
 
     private fun showTermuxRunCommandDialog() {
