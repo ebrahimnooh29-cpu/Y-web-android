@@ -19,6 +19,7 @@ class LocalProjectServer(
     private val onError: ((String) -> Unit)? = null
 ) {
     private var serverSocket: ServerSocket? = null
+    @Volatile
     private var rootDir: File? = null
     private val running = AtomicBoolean(false)
     private var acceptThread: Thread? = null
@@ -97,6 +98,14 @@ class LocalProjectServer(
         pool = null
     }
 
+    private fun escapeHtml(raw: String): String {
+        return raw.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&#39;")
+    }
+
     private fun handleClient(client: Socket) {
         client.use { sock ->
             try {
@@ -106,6 +115,7 @@ class LocalProjectServer(
                 val parts = requestLine.split(" ")
                 if (parts.size < 2) return
 
+                val method = parts[0].uppercase()
                 val rawTarget = parts[1].substringBefore("?")
                 val decoded = try {
                     URLDecoder.decode(rawTarget, "UTF-8")
@@ -113,38 +123,89 @@ class LocalProjectServer(
                     rawTarget
                 }
 
+                var acceptHeader = ""
                 while (true) {
                     val line = reader.readLine()
                     if (line.isNullOrEmpty()) break
+                    if (line.startsWith("Accept:", ignoreCase = true)) {
+                        acceptHeader = line.substringAfter(":", "").trim()
+                    }
+                }
+
+                val out = sock.getOutputStream()
+                if (method == "OPTIONS") {
+                    val headers = "HTTP/1.1 204 No Content\r\n" +
+                        "Access-Control-Allow-Origin: *\r\n" +
+                        "Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS\r\n" +
+                        "Access-Control-Allow-Headers: Content-Type\r\n" +
+                        "Connection: close\r\n\r\n"
+                    out.write(headers.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                    return
                 }
 
                 val root = rootDir
-                val out = sock.getOutputStream()
                 if (root == null || !root.exists()) {
-                    writeTextResponse(out, 500, "Internal Server Error", "Project root missing")
+                    writeResponse(out, 500, "Internal Server Error", "text/plain; charset=utf-8", "Project root missing")
                     return
                 }
 
                 val cleanRel = decoded.trimStart('/').replace("\\", "/")
-                var target = if (cleanRel.isEmpty()) File(root, "index.html") else File(root, cleanRel)
+                var target = if (cleanRel.isEmpty()) {
+                    val htmlIdx = File(root, "index.html")
+                    val phpIdx = File(root, "index.php")
+                    if (htmlIdx.exists()) htmlIdx else if (phpIdx.exists()) phpIdx else htmlIdx
+                } else {
+                    File(root, cleanRel)
+                }
                 if (target.isDirectory) {
-                    val idx = File(target, "index.html")
-                    if (idx.exists()) target = idx
+                    val idxHtml = File(target, "index.html")
+                    val idxPhp = File(target, "index.php")
+                    if (idxHtml.exists()) target = idxHtml
+                    else if (idxPhp.exists()) target = idxPhp
                 }
 
                 val canonicalRoot = root.canonicalPath
                 val canonicalTarget = target.canonicalPath
-                if (!canonicalTarget.startsWith(canonicalRoot)) {
-                    writeTextResponse(out, 403, "Forbidden", "Access denied")
+                if (canonicalTarget != canonicalRoot && !canonicalTarget.startsWith(canonicalRoot + File.separator)) {
+                    writeResponse(out, 403, "Forbidden", "text/plain; charset=utf-8", "Access denied")
                     return
                 }
 
                 if (!target.exists() || !target.isFile) {
-                    writeTextResponse(out, 404, "Not Found", "404 Not Found: /$cleanRel")
+                    if (acceptHeader.contains("application/json", ignoreCase = true) || cleanRel.endsWith(".php", ignoreCase = true)) {
+                        val safeRel = cleanRel.replace("\\", "\\\\").replace("\"", "\\\"")
+                        writeResponse(out, 404, "Not Found", "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"404 Not Found: /$safeRel\"}")
+                    } else {
+                        writeResponse(out, 404, "Not Found", "text/plain; charset=utf-8", "404 Not Found: /$cleanRel")
+                    }
                     return
                 }
 
-                val mime = mimeFor(target.extension.lowercase())
+                val ext = target.extension.lowercase()
+                if (ext == "php") {
+                    val wantsJson = acceptHeader.contains("application/json", ignoreCase = true) ||
+                        target.name.contains("api", ignoreCase = true)
+                    if (wantsJson) {
+                        val json = "{\"ok\":false,\"error\":\"الخادم المحلي المدمج لا ينفّذ PHP. فعّل وضع Termux PHP من زر ⚙ خادم أو زر Termux.\"}"
+                        writeResponse(out, 501, "Not Implemented", "application/json; charset=utf-8", json)
+                    } else {
+                        val safeName = escapeHtml(target.name)
+                        val html = "<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+                            "<title>ملف PHP يحتاج خادم Termux</title>" +
+                            "<style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:24px;text-align:center}" +
+                            ".box{max-width:460px;margin:40px auto;background:#1e293b;padding:22px;border-radius:12px;border:1px solid #334155}" +
+                            "code{background:#0b1120;padding:2px 6px;border-radius:5px;color:#38bdf8}</style></head>" +
+                            "<body><div class='box'><h2>هذا ملف PHP (<code>$safeName</code>)</h2>" +
+                            "<p>الخادم المدمج يعرض ملفات HTML/CSS/JS فقط ولا ينفّذ أكواد PHP.</p>" +
+                            "<p>اضغط زر <strong>Termux</strong> في الأعلى أو <strong>⚙ خادم ← Termux PHP</strong> لتشغيل المشروع الحالي.</p>" +
+                            "</div></body></html>"
+                        writeResponse(out, 501, "Not Implemented", "text/html; charset=utf-8", html)
+                    }
+                    return
+                }
+
+                val mime = mimeFor(ext)
                 val bytes = BufferedInputStream(target.inputStream()).use { it.readBytes() }
                 val headers = buildString {
                     append("HTTP/1.1 200 OK\r\n")
@@ -162,13 +223,14 @@ class LocalProjectServer(
         }
     }
 
-    private fun writeTextResponse(out: OutputStream, code: Int, reason: String, body: String) {
+    private fun writeResponse(out: OutputStream, code: Int, reason: String, contentType: String, body: String) {
         val data = body.toByteArray(Charsets.UTF_8)
         val headers = buildString {
             append("HTTP/1.1 $code $reason\r\n")
-            append("Content-Type: text/plain; charset=utf-8\r\n")
+            append("Content-Type: $contentType\r\n")
             append("Content-Length: ${data.size}\r\n")
             append("Cache-Control: no-store\r\n")
+            append("Access-Control-Allow-Origin: *\r\n")
             append("Connection: close\r\n\r\n")
         }
         out.write(headers.toByteArray(Charsets.UTF_8))
@@ -181,6 +243,7 @@ class LocalProjectServer(
         "css" -> "text/css; charset=utf-8"
         "js", "mjs" -> "application/javascript; charset=utf-8"
         "json" -> "application/json; charset=utf-8"
+        "md" -> "text/markdown; charset=utf-8"
         "svg" -> "image/svg+xml"
         "png" -> "image/png"
         "jpg", "jpeg" -> "image/jpeg"

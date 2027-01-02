@@ -119,6 +119,7 @@ class MainActivity : AppCompatActivity() {
     private val supportEmail = "yaseerahmeedyosr314@gmail.com"
     private val appVersion = "4.2.0"
     private val legacyStorageReqCode = 2042
+    private val termuxPermReqCode = 2043
     private val autoTriggerChars = setOf(':', '@', '.', '#', '$', '>', '<', '"', '\'')
 
     private lateinit var prefs: SharedPreferences
@@ -129,6 +130,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var workspaceBaseDir: File
     private lateinit var projectRoot: File
     private lateinit var localServer: LocalProjectServer
+    private lateinit var dbSyncManager: DatabaseSyncManager
     private lateinit var webLanguage: WebLanguage
     private lateinit var geminiAssistant: GeminiAssistant
     private lateinit var gitSyncManager: GitSyncManager
@@ -137,6 +139,8 @@ class MainActivity : AppCompatActivity() {
     private val hiddenFolderPaths = mutableSetOf<String>()
     private var isExternalFileOpened = false
     private var externalSourceUri: Uri? = null
+    private val externalUriByTempPath = mutableMapOf<String, Uri>()
+    private var pendingTermuxAction: (() -> Unit)? = null
     private var isDesktopPreviewMode = false
     private var showSuggestionBar = true
     private var showSymbolToolbar = true
@@ -169,6 +173,7 @@ class MainActivity : AppCompatActivity() {
     private var tabSize = 2
     private var wordWrap = false
     private var autoSave = true
+    private var autoSyncDbWithTermux = true
     private var autoClosePairs = true
     private var showWhitespace = false
     private var autoHideExplorer = true
@@ -254,15 +259,20 @@ class MainActivity : AppCompatActivity() {
         workspaceBaseDir = targetDir.first
         usingSharedWorkspace = targetDir.second
 
+        dbSyncManager = DatabaseSyncManager()
+        dbSyncManager.ensureDatabaseDir(workspaceBaseDir)
+        val guideDir = defaultGuideDir()
+        StarterTemplates.ensureGuideProject(guideDir, this)
+
         val savedProjectPath = prefs.getString("last_project_path", null)
-        projectRoot = if (!savedProjectPath.isNullOrBlank() && File(savedProjectPath).isDirectory &&
-            canAccessDir(File(savedProjectPath))
-        ) {
-            File(savedProjectPath)
-        } else {
-            File(workspaceBaseDir, "DemoProject")
+        val savedDir = if (!savedProjectPath.isNullOrBlank()) File(savedProjectPath) else null
+        projectRoot = when {
+            savedDir != null && savedDir.isDirectory && canAccessDir(savedDir) &&
+                !savedDir.canonicalPath.equals(dbSyncManager.sharedDatabaseDir(workspaceBaseDir).canonicalPath, ignoreCase = true) &&
+                !StarterTemplates.isUnmodifiedOldDemo(savedDir) -> savedDir
+            else -> guideDir
         }
-        StarterTemplates.ensureDemoProject(projectRoot)
+        ensureProjectIdFile(projectRoot)
 
         localServer = LocalProjectServer(preferredPort = 18080) { err ->
             uiHandler.post { appendConsole("ERR", err) }
@@ -321,9 +331,12 @@ class MainActivity : AppCompatActivity() {
                     if (!existingShared && prevDir.exists() && prevDir.canonicalPath != shared.canonicalPath) {
                         copyDirRecursiveSafe(prevDir, shared)
                     }
+                    dbSyncManager.ensureDatabaseDir(shared)
+                    val guideDir = File(shared, "YwebGuide")
+                    StarterTemplates.ensureGuideProject(guideDir, this)
                     val targetProj = File(shared, projectRoot.name)
-                    projectRoot = if (targetProj.isDirectory) targetProj else File(shared, "DemoProject")
-                    StarterTemplates.ensureDemoProject(projectRoot)
+                    projectRoot = if (targetProj.isDirectory && !StarterTemplates.isUnmodifiedOldDemo(targetProj)) targetProj else guideDir
+                    ensureProjectIdFile(projectRoot)
                     savePreferences()
                     refreshProjectWorkspace()
                     toast("تم تفعيل مساحة العمل في Download/YwebWorkspace")
@@ -352,6 +365,16 @@ class MainActivity : AppCompatActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == legacyStorageReqCode && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
             onResume()
+        } else if (requestCode == termuxPermReqCode) {
+            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+                val action = pendingTermuxAction
+                pendingTermuxAction = null
+                toast("تم منح صلاحية Termux بنجاح")
+                action?.invoke()
+            } else {
+                pendingTermuxAction = null
+                toast("لم تُمنح صلاحية RUN_COMMAND؛ سيتم نسخ الأمر للحافظة عند الحاجة")
+            }
         }
     }
 
@@ -511,6 +534,7 @@ class MainActivity : AppCompatActivity() {
         tabSize = prefs.getInt("tab_size", 2).let { if (it == 4) 4 else 2 }
         wordWrap = prefs.getBoolean("word_wrap", false)
         autoSave = prefs.getBoolean("auto_save", true)
+        autoSyncDbWithTermux = prefs.getBoolean("auto_sync_db_termux", true)
         autoClosePairs = prefs.getBoolean("auto_close_pairs", true)
         showWhitespace = prefs.getBoolean("show_whitespace", false)
         autoHideExplorer = prefs.getBoolean("auto_hide_explorer", true)
@@ -536,6 +560,7 @@ class MainActivity : AppCompatActivity() {
             .putInt("tab_size", tabSize)
             .putBoolean("word_wrap", wordWrap)
             .putBoolean("auto_save", autoSave)
+            .putBoolean("auto_sync_db_termux", autoSyncDbWithTermux)
             .putBoolean("auto_close_pairs", autoClosePairs)
             .putBoolean("show_whitespace", showWhitespace)
             .putBoolean("auto_hide_explorer", autoHideExplorer)
@@ -619,7 +644,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         projChipBtn = TextView(this).apply {
-            text = "📂 DemoProject"
+            text = "📂 YwebGuide"
             setTextColor(colTeal)
             textSize = 11.5f
             maxLines = 1
@@ -1402,7 +1427,38 @@ class MainActivity : AppCompatActivity() {
                 openStoragePermissionScreen()
             })
         }
+        if (!gitSyncManager.hasTermuxRunPermission() && gitSyncManager.isTermuxInstalled()) {
+            wsCard.addView(settingsRowButton("منح صلاحية تشغيل أوامر Termux (RUN_COMMAND)") {
+                requestTermuxRunPermissionIfNeeded { populateSettingsCards() }
+            })
+        }
         settingsContentCol.addView(wsCard)
+
+        val dbCard = createSettingsCard("قواعد البيانات المشتركة (YwebWorkspace/database)")
+        val dbDir = dbSyncManager.ensureDatabaseDir(workspaceBaseDir)
+        val dbFiles = dbSyncManager.listDatabaseFiles(workspaceBaseDir)
+        val dbInfo = TextView(this).apply {
+            text = "${dbDir.absolutePath}
+الملفات المخزّنة: ${dbFiles.size} ملف (.sql / .sqlite / .db)"
+            setTextColor(colTeal)
+            textSize = 11f
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(dp(4), dp(2), dp(4), dp(8))
+        }
+        dbCard.addView(dbInfo)
+        dbCard.addView(settingsRowButton("المزامنة التلقائية لمجلد database مع Termux: ${if (autoSyncDbWithTermux) "مفعّلة" else "معطّلة"}") {
+            autoSyncDbWithTermux = !autoSyncDbWithTermux
+            savePreferences(); populateSettingsCards()
+        })
+        dbCard.addView(settingsRowButton("إدارة ملفات مجلد database (${dbFiles.size})") {
+            closeAllOverlays(); showDatabaseFolderDialog()
+        })
+        dbCard.addView(settingsRowButton("حفظ قواعد المشروع الحالي إلى database ومزامنتها") {
+            val res = dbSyncManager.syncProjectToCentralDb(projectRoot, workspaceBaseDir)
+            runTermuxDbSyncInteractive(dumpMariaDb = true, importSqlFile = null)
+            toast("تم حفظ ${res.copiedCount} ملف قاعدة إلى database")
+        })
+        settingsContentCol.addView(dbCard)
 
         val editorCard = createSettingsCard("المحرر والتنسيق")
         editorCard.addView(makeFontStepperRow())
@@ -1634,15 +1690,31 @@ class MainActivity : AppCompatActivity() {
     // Workspace, Tabs, Explorer & Language Badges
     // -------------------------------------------------------------------------
     private fun refreshProjectWorkspace() {
+        ensureProjectIdFile(projectRoot)
         localServer.setRoot(projectRoot)
         if (!localServer.isRunning) localServer.start(projectRoot)
+        if (::previewWebView.isInitialized) {
+            try { previewWebView.clearCache(true) } catch (_: Exception) {}
+        }
         updateServerStatusLabel()
         updateProjectChip()
         explorerPathView.text = if (usingSharedWorkspace) "Download/YwebWorkspace/${projectRoot.name}" else projectRoot.name
         renderExplorer()
 
         tabs.clear()
-        val preferred = listOf("index.html", "style.css", "app.js", "api.php")
+        externalUriByTempPath.clear()
+        cursorHistory.clear()
+        cursorHistoryIdx = -1
+        if (::externalFileBanner.isInitialized) externalFileBanner.visibility = View.GONE
+        isExternalFileOpened = false
+        externalSourceUri = null
+
+        val prefNames = if (projectRoot.name.equals("YwebGuide", ignoreCase = true)) {
+            listOf("index.html", "guide.css", "guide.js", "database-guide.md", "termux-commands.sh")
+        } else {
+            listOf("index.html", "index.php", "style.css", "app.js", "api.php")
+        }
+        val preferred = prefNames
             .map { File(projectRoot, it) }
             .filter { it.exists() && it.isFile }
         val toOpen = if (preferred.isNotEmpty()) {
@@ -1843,7 +1915,7 @@ class MainActivity : AppCompatActivity() {
     private fun collectExplorerEntries(dir: File, depth: Int): List<Pair<File, Int>> {
         val out = ArrayList<Pair<File, Int>>()
         val children = dir.listFiles()?.filter {
-            it.name != ".yweb_trash" && it.name != ".git" && it.name != ".yweb_backups" &&
+            it.name != ".yweb_trash" && it.name != ".git" && it.name != ".yweb_backups" && it.name != ".backups" && it.name != ".yweb_ws_id" && it.name != ".yweb_guide_ver" &&
                 !(it.isDirectory && hiddenFolderPaths.contains(it.canonicalPath)) &&
                 !isBinaryOrPdfFile(it)
         }
@@ -1885,6 +1957,7 @@ class MainActivity : AppCompatActivity() {
 
         val (badgeLabel, _) = fileBadge(tab.file)
         statusLangView.text = "$badgeLabel • UTF-8"
+        updateExternalBannerForActiveTab()
         lastToolbarMode = ""
         lastChipContextKey = ""
         renderTabs()
@@ -1898,12 +1971,15 @@ class MainActivity : AppCompatActivity() {
         if (index !in tabs.indices) return
         val tab = tabs[index]
         val performClose = {
+            val removedPath = try { tab.file.canonicalPath } catch (_: Exception) { tab.file.absolutePath }
+            externalUriByTempPath.remove(removedPath)
             tabs.removeAt(index)
             if (tabs.isEmpty()) {
                 activeTabIndex = -1
                 isProgrammaticEdit = true
                 codeEditor.setText("")
                 isProgrammaticEdit = false
+                updateExternalBannerForActiveTab()
                 renderTabs()
             } else {
                 selectTab(index.coerceAtMost(tabs.lastIndex))
@@ -1939,9 +2015,22 @@ class MainActivity : AppCompatActivity() {
     private fun saveTab(index: Int, silent: Boolean) {
         val tab = tabs.getOrNull(index) ?: return
         try {
-            val diskText = foldingManager.unfoldAllInText(tab.file.canonicalPath, tab.buffer)
+            val canon = try { tab.file.canonicalPath } catch (_: Exception) { tab.file.absolutePath }
+            val diskText = foldingManager.unfoldAllInText(canon, tab.buffer)
             tab.file.writeText(diskText)
+            externalUriByTempPath[canon]?.let { extUri ->
+                try {
+                    contentResolver.openOutputStream(extUri, "wt")?.use { out ->
+                        out.write(diskText.toByteArray(Charsets.UTF_8))
+                    }
+                } catch (_: Exception) {
+                    if (!silent) toast("تم الحفظ محلياً فقط — انسخه إلى YwebWorkspace لحفظ دائم")
+                }
+            }
             tab.dirty = false
+            if (dbSyncManager.isDatabaseFile(tab.file)) {
+                syncDatabaseFilesAndMaybeTermux(silent = true)
+            }
             renderTabs()
             updateProjectChip()
             if (!silent) toast("تم حفظ ${tab.file.name}")
@@ -1954,8 +2043,16 @@ class MainActivity : AppCompatActivity() {
         if (activeTabIndex in tabs.indices) {
             tabs[activeTabIndex].buffer = codeEditor.text.toString()
         }
+        var dbTouched = false
         tabs.forEachIndexed { idx, t ->
-            if (t.dirty) saveTab(idx, silent = true)
+            if (t.dirty) {
+                if (dbSyncManager.isDatabaseFile(t.file)) dbTouched = true
+                saveTab(idx, silent = true)
+            }
+        }
+        if (!dbTouched && ::dbSyncManager.isInitialized && ::projectRoot.isInitialized) {
+            val res = dbSyncManager.syncProjectToCentralDb(projectRoot, workspaceBaseDir)
+            if (res.copiedCount > 0) maybeAutoTriggerTermuxDbSync()
         }
         if (!silent) toast("تم حفظ كل الملفات المعدّلة")
     }
@@ -1971,7 +2068,10 @@ class MainActivity : AppCompatActivity() {
         val before = full.substring(0, offset.coerceIn(0, full.length))
 
         if (ext == "php") {
-            val openPhp = maxOf(before.lastIndexOf("<?php"), before.lastIndexOf("<?="))
+            var openPhp = before.lastIndexOf("<?")
+            while (openPhp >= 0 && before.startsWith("<?xml", openPhp, ignoreCase = true)) {
+                openPhp = if (openPhp == 0) -1 else before.lastIndexOf("<?", openPhp - 1)
+            }
             val closePhp = before.lastIndexOf("?>")
             if (openPhp > closePhp) return "php"
         }
@@ -2233,44 +2333,85 @@ class MainActivity : AppCompatActivity() {
     private fun reloadPreviewCurrentTarget() {
         saveAllDirtyTabs(silent = true)
         clearConsoleSession()
+        ensureProjectIdFile(projectRoot)
+        localServer.setRoot(projectRoot)
+        try { previewWebView.clearCache(true) } catch (_: Exception) {}
 
         val activeFile = tabs.getOrNull(activeTabIndex)?.file
-        val relEntry = if (activeFile != null && activeFile.extension.lowercase() in setOf("html", "htm", "php") &&
-            activeFile.canonicalPath.startsWith(projectRoot.canonicalPath)
+        val rootCanon = projectRoot.canonicalPath
+
+        if (activeFile != null && !activeFile.canonicalPath.startsWith(rootCanon + File.separator) &&
+            activeFile.canonicalPath != rootCanon && activeFile.exists()
         ) {
-            activeFile.canonicalPath.removePrefix(projectRoot.canonicalPath).trimStart('/', '\\').replace('\\', '/')
-        } else {
-            "index.html"
+            val ext = activeFile.extension.lowercase()
+            appendConsole("INFO", "External File: ${activeFile.name}")
+            if (ext == "html" || ext == "htm") {
+                val extUrl = "file://${activeFile.absolutePath}"
+                previewUrlInput.setText(extUrl)
+                previewWebView.loadUrl(extUrl)
+                return
+            }
+            if (ext == "php") {
+                toast("انسخ ملف PHP إلى YwebWorkspace لتنفيذه عبر Termux")
+            }
         }
+
+        val relEntry = resolvePreviewEntryRelativePath(activeFile)
+        appendConsole("INFO", "Project: ${projectRoot.name} | Entry: $relEntry")
 
         when (serverMode) {
             "termux" -> {
-                val cleanBase = termuxUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:8000" }
+                val (cleanBase, host, port) = parseTermuxEndpoint()
                 val targetUrl = "$cleanBase/$relEntry"
+                val expectedId = projectWorkspaceId(projectRoot)
                 previewUrlInput.setText(targetUrl)
-                val uri = Uri.parse(cleanBase)
-                val host = uri.host ?: "127.0.0.1"
-                val port = if (uri.port > 0) uri.port else 8000
                 ioExecutor.execute {
                     val reachable = LocalProjectServer.isTcpPortReachable(host, port, 700)
+                    val remoteId = if (reachable) fetchTextUrl("$cleanBase/.yweb_ws_id", 700)?.trim() else null
                     uiHandler.post {
-                        if (reachable) {
-                            appendConsole("INFO", "Termux PHP متصل على $host:$port")
-                            previewUrlInput.setText(targetUrl)
-                            previewWebView.loadUrl(targetUrl)
-                        } else {
-                            appendConsole("WARN", "Termux PHP غير متاح على $host:$port؛ سيتم استخدام الخادم المحلي المدمج.")
-                            if (!localServer.isRunning && !localServer.start(projectRoot)) {
-                                appendConsole("ERR", "تعذّر بدء الخادم المحلي البديل.")
-                                return@post
+                        when {
+                            reachable && remoteId == expectedId -> {
+                                appendConsole("INFO", "Termux PHP متصل بالمشروع الصحيح (${projectRoot.name}) على $host:$port")
+                                updateServerStatusLabel()
+                                previewUrlInput.setText(targetUrl)
+                                previewWebView.loadUrl(targetUrl)
                             }
-                            if (relEntry.lowercase().endsWith(".php")) {
-                                appendConsole("WARN", "الخادم المحلي يعرض الملفات فقط ولا ينفّذ PHP؛ شغّل Termux PHP لتنفيذ هذا الملف.")
+                            reachable -> {
+                                appendConsole("WARN", "تنبيه: خادم Termux على $host:$port يخدم مجلداً آخر وليس «${projectRoot.name}»!")
+                                toast("خادم Termux يخدم مشروعاً آخر — اضغط تشغيل للمشروع الحالي")
+                                if (!relEntry.lowercase().endsWith(".php")) {
+                                    if (!localServer.isRunning && !localServer.start(projectRoot)) {
+                                        appendConsole("ERR", "تعذّر بدء الخادم المحلي البديل.")
+                                        return@post
+                                    }
+                                    val fallbackUrl = "${localServer.baseUrl}/$relEntry"
+                                    statusSrvView.text = "Local :${localServer.port}"
+                                    previewUrlInput.setText(fallbackUrl)
+                                    previewWebView.loadUrl(fallbackUrl)
+                                }
+                                showStyledConfirmDialog(
+                                    title = "خادم Termux يخدم مشروعاً مختلفاً",
+                                    message = "الخادم الشغال حالياً على $host:$port لا يخدم مجلد «${projectRoot.name}»، لذلك ظهر لك ملف آخر.
+هل تريد إعادة تشغيل خادم Termux PHP على المشروع الحالي؟",
+                                    positiveText = "تشغيل على ${projectRoot.name}",
+                                    negativeText = "لاحقاً",
+                                    onPositive = { restartTermuxServerForCurrentProject() }
+                                )
                             }
-                            val fallbackUrl = "${localServer.baseUrl}/$relEntry"
-                            statusSrvView.text = "Fallback :${localServer.port}"
-                            previewUrlInput.setText(fallbackUrl)
-                            previewWebView.loadUrl(fallbackUrl)
+                            else -> {
+                                appendConsole("WARN", "Termux PHP غير متاح على $host:$port؛ سيتم استخدام الخادم المحلي المدمج.")
+                                if (!localServer.isRunning && !localServer.start(projectRoot)) {
+                                    appendConsole("ERR", "تعذّر بدء الخادم المحلي البديل.")
+                                    return@post
+                                }
+                                if (relEntry.lowercase().endsWith(".php")) {
+                                    appendConsole("WARN", "الخادم المحلي لا ينفّذ PHP؛ اضغط زر Termux لتشغيل هذا المشروع.")
+                                }
+                                val fallbackUrl = "${localServer.baseUrl}/$relEntry"
+                                statusSrvView.text = "Fallback :${localServer.port}"
+                                previewUrlInput.setText(fallbackUrl)
+                                previewWebView.loadUrl(fallbackUrl)
+                            }
                         }
                     }
                 }
@@ -2296,7 +2437,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 updateServerStatusLabel()
                 if (relEntry.lowercase().endsWith(".php")) {
-                    appendConsole("WARN", "الخادم المدمج لا ينفّذ أكواد PHP — اضغط «⚙ خادم» واختر Termux PHP (:8000).")
+                    appendConsole("WARN", "الخادم المدمج لا ينفّذ أكواد PHP — اضغط «Termux» أو «⚙ خادم» واختر Termux PHP.")
                 }
                 val targetUrl = "${localServer.baseUrl}/$relEntry"
                 previewUrlInput.setText(targetUrl)
@@ -2324,9 +2465,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun copyTermuxPhpCommand() {
-        val cmd = "php -S 127.0.0.1:8000 -t \"${projectRoot.absolutePath}\""
+        val (_, host, port) = parseTermuxEndpoint()
+        ensureProjectIdFile(projectRoot)
+        val cmd = gitSyncManager.buildPhpServerCommand(projectRoot, host, port, startMariaDb = false)
         copyToClipboard("TermuxPHP", cmd)
-        toast("تم نسخ أمر Termux PHP")
+        toast("تم نسخ أمر تشغيل Termux PHP للمشروع ${projectRoot.name}")
     }
 
     private fun updateServerStatusLabel() {
@@ -2740,6 +2883,39 @@ class MainActivity : AppCompatActivity() {
             file.name
         }
 
+        if (file.isDirectory) {
+            val dirOpts = listOf(
+                DialogOption("✏️", "إعادة تسمية المجلد", "Rename folder"),
+                DialogOption("🙈", "إخفاء المجلد من المستكشف", "Hide folder (restore via 👁)"),
+                DialogOption("📂", "نقل المجلد", "Move folder"),
+                DialogOption("📋", "نسخ المسار النسبي", relPath),
+                DialogOption("📍", "نسخ المسار الكامل", file.absolutePath),
+                DialogOption("🗑", "نقل إلى سلة المحذوفات", "Move to trash"),
+                DialogOption("⛔", "حذف نهائي (مع تأكيد)", "Permanent delete", destructive = true)
+            )
+            showStyledMenuDialog(
+                title = file.name,
+                subtitle = relPath,
+                items = dirOpts
+            ) { which ->
+                when (which) {
+                    0 -> showRenameFileDialog(file, -1)
+                    1 -> {
+                        hiddenFolderPaths.add(file.canonicalPath)
+                        savePreferences()
+                        renderExplorer()
+                        toast("تم إخفاء «${file.name}» (استعده من 👁)")
+                    }
+                    2 -> showMoveFileDialog(file, -1)
+                    3 -> { copyToClipboard("RelativePath", relPath); toast("تم نسخ المسار النسبي") }
+                    4 -> { copyToClipboard("FullPath", file.absolutePath); toast("تم نسخ المسار الكامل") }
+                    5 -> moveFileToTrash(file, -1)
+                    6 -> confirmPermanentDelete(file, -1)
+                }
+            }
+            return
+        }
+
         val options = listOf(
             DialogOption("✏️", "إعادة تسمية", "Rename"),
             DialogOption("📂", "نقل إلى مجلد", "Move to folder"),
@@ -2764,10 +2940,8 @@ class MainActivity : AppCompatActivity() {
                 2 -> moveFileToTrash(file, tabIndex)
                 3 -> confirmPermanentDelete(file, tabIndex)
                 4 -> {
-                    if (file.isFile) {
-                        openFileInTab(file)
-                        openPreviewOverlay()
-                    }
+                    openFileInTab(file)
+                    openPreviewOverlay()
                 }
                 5 -> openFileExternally(file)
                 6 -> {
@@ -2801,8 +2975,17 @@ class MainActivity : AppCompatActivity() {
                 toast("يوجد ملف بنفس الاسم")
                 return@showStyledInputDialog
             }
+            val oldCanon = file.canonicalPath
             if (file.renameTo(target)) {
-                if (tabIndex in tabs.indices) {
+                if (target.isDirectory) {
+                    val prefix = oldCanon + File.separator
+                    tabs.forEach { t ->
+                        val tc = t.file.canonicalPath
+                        if (tc.startsWith(prefix)) {
+                            t.file = File(target, tc.removePrefix(prefix))
+                        }
+                    }
+                } else if (tabIndex in tabs.indices) {
                     tabs[tabIndex].file = target
                     if (tabIndex == activeTabIndex) {
                         webLanguage.extension = target.extension.lowercase()
@@ -2839,13 +3022,28 @@ class MainActivity : AppCompatActivity() {
         ) { which ->
             val destDir = dirs[which]
             val dest = File(destDir, file.name)
-            if (dest.canonicalPath == file.canonicalPath) return@showStyledMenuDialog
+            val oldCanon = file.canonicalPath
+            if (dest.canonicalPath == oldCanon) return@showStyledMenuDialog
+            if (file.isDirectory && destDir.canonicalPath.startsWith(oldCanon + File.separator)) {
+                toast("لا يمكن نقل المجلد داخل نفسه")
+                return@showStyledMenuDialog
+            }
             if (dest.exists()) {
                 toast("يوجد ملف بنفس الاسم في المجلد الهدف")
                 return@showStyledMenuDialog
             }
             if (file.renameTo(dest)) {
-                if (tabIndex in tabs.indices) tabs[tabIndex].file = dest
+                if (dest.isDirectory) {
+                    val prefix = oldCanon + File.separator
+                    tabs.forEach { t ->
+                        val tc = t.file.canonicalPath
+                        if (tc.startsWith(prefix)) {
+                            t.file = File(dest, tc.removePrefix(prefix))
+                        }
+                    }
+                } else if (tabIndex in tabs.indices) {
+                    tabs[tabIndex].file = dest
+                }
                 renderTabs()
                 renderExplorer()
                 runDiagnosticsAndSymbols()
@@ -2859,11 +3057,9 @@ class MainActivity : AppCompatActivity() {
     private fun moveFileToTrash(file: File, tabIndex: Int) {
         val trashDir = File(projectRoot, ".yweb_trash").apply { mkdirs() }
         val dest = File(trashDir, "${System.currentTimeMillis()}_${file.name}")
+        val oldCanon = file.canonicalPath
         if (file.renameTo(dest)) {
-            if (tabIndex in tabs.indices) {
-                tabs[tabIndex].dirty = false
-                closeTab(tabIndex)
-            }
+            closeTabsMatchingPath(oldCanon, isDir = dest.isDirectory)
             renderExplorer()
             runDiagnosticsAndSymbols()
             toast("تم نقل ${file.name} إلى سلة المحذوفات")
@@ -2880,12 +3076,11 @@ class MainActivity : AppCompatActivity() {
             negativeText = "إلغاء",
             destructive = true,
             onPositive = {
-                val ok = if (file.isDirectory) file.deleteRecursively() else file.delete()
+                val oldCanon = file.canonicalPath
+                val wasDir = file.isDirectory
+                val ok = if (wasDir) file.deleteRecursively() else file.delete()
                 if (ok) {
-                    if (tabIndex in tabs.indices) {
-                        tabs[tabIndex].dirty = false
-                        closeTab(tabIndex)
-                    }
+                    closeTabsMatchingPath(oldCanon, isDir = wasDir)
                     renderExplorer()
                     runDiagnosticsAndSymbols()
                     toast("تم حذف ${file.name} نهائياً")
@@ -3124,7 +3319,7 @@ class MainActivity : AppCompatActivity() {
                     val ln = codeEditor.cursor.leftLine
                     val res = foldingManager.foldAtLine(path, cur, ln, tab.file.extension.lowercase())
                     if (res != null) {
-                        replaceEditorTextKeepingDirty(res.first)
+                        replaceEditorTextPreservingUndo(res.first)
                         toast(res.second)
                     } else {
                         toast("لا توجد كتلة أو تعليق قابل للطي عند هذا السطر")
@@ -3133,7 +3328,7 @@ class MainActivity : AppCompatActivity() {
                 1 -> {
                     val (updated, n) = foldingManager.foldAllComments(path, cur)
                     if (n > 0) {
-                        replaceEditorTextKeepingDirty(updated)
+                        replaceEditorTextPreservingUndo(updated)
                         toast("تم طي $n تعليق متعدد الأسطر")
                     } else {
                         toast("لا توجد تعليقات متعددة الأسطر لطيّها")
@@ -3141,7 +3336,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 2 -> {
                     val expanded = foldingManager.clearAndUnfold(path, cur)
-                    replaceEditorTextKeepingDirty(expanded)
+                    replaceEditorTextPreservingUndo(expanded)
                     toast("تم فتح جميع الكتل المطوية")
                 }
             }
@@ -3225,8 +3420,8 @@ class MainActivity : AppCompatActivity() {
                     positiveText = "تطبيق",
                     onPositive = {
                         val updated = cur.replace(target, rep)
-                        codeEditor.setText(updated)
-                        toast("تم استبدال $count موضع")
+                        replaceEditorTextPreservingUndo(updated)
+                        toast("تم استبدال $count موضع (قابل للتراجع بـ ↶)")
                     }
                 )
             } else {
@@ -3427,18 +3622,17 @@ class MainActivity : AppCompatActivity() {
         val startLn = codeEditor.cursor.leftLine
         val endLn = codeEditor.cursor.rightLine
         val updated = CodeFormatter.toggleComment(cur, startLn, endLn, resolveEffectiveMode())
-        codeEditor.setText(updated)
-        codeEditor.setSelection(startLn, 0)
-        updateUndoRedoButtons()
+        replaceEditorTextPreservingUndo(updated)
+        val safeLn = startLn.coerceIn(0, (codeEditor.text.lineCount - 1).coerceAtLeast(0))
+        codeEditor.setSelection(safeLn, 0)
     }
 
     private fun formatActiveDocument() {
         val tab = tabs.getOrNull(activeTabIndex) ?: return
         val cur = codeEditor.text.toString()
         val formatted = CodeFormatter.format(cur, tab.file.extension.lowercase(), tabSize)
-        codeEditor.setText(formatted)
-        updateUndoRedoButtons()
-        toast("تم تنسيق ${tab.file.name}")
+        replaceEditorTextPreservingUndo(formatted)
+        toast("تم تنسيق ${tab.file.name} (قابل للتراجع بـ ↶)")
     }
 
     private fun replaceEditorTextPreservingUndo(newText: String) {
@@ -3538,15 +3732,29 @@ class MainActivity : AppCompatActivity() {
     // Projects, Starter Templates, Server Settings & Clean Student ZIP Export
     // -------------------------------------------------------------------------
     private fun showProjectMenuDialog() {
-        val existingProjects = workspaceBaseDir.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }.orEmpty()
+        val excludedDirs = setOf("database", ".backups", ".yweb_backups", ".yweb_trash", ".git")
+        val existingProjects = workspaceBaseDir.listFiles()
+            ?.filter { it.isDirectory && it.name !in excludedDirs && !StarterTemplates.isUnmodifiedOldDemo(it) }
+            ?.sortedWith(compareBy<File> { !it.name.equals("YwebGuide", ignoreCase = true) }.thenBy { it.name.lowercase() })
+            .orEmpty()
+        val dbCount = dbSyncManager.listDatabaseFiles(workspaceBaseDir).size
         val opts = mutableListOf(
             DialogOption("➕", "إنشاء مشروع جديد", "New Project"),
+            DialogOption("🗄", "مجلد قواعد البيانات (database)", "$dbCount ملف • مزامنة مع Termux", badgeColor = 0xFF1F8A70.toInt()),
             DialogOption("📄", "إضافة قالب دراسي جاهز", "HTML5 / PDO / JSON API / SQL"),
             DialogOption("📥", "استيراد ملف أو مجلد عبر النظام", "Storage Access Framework"),
             DialogOption("📦", "تصدير حزمة طلابية نظيفة", "Export Clean ZIP")
         )
         existingProjects.forEach {
-            opts.add(DialogOption("DIR", "فتح: ${it.name}", it.absolutePath, badgeColor = 0xFFB89500.toInt()))
+            val isGuide = it.name.equals("YwebGuide", ignoreCase = true)
+            opts.add(
+                DialogOption(
+                    if (isGuide) "DOC" else "DIR",
+                    if (isGuide) "📖 دليل التطبيق (YwebGuide)" else "فتح: ${it.name}",
+                    it.absolutePath,
+                    badgeColor = if (isGuide) 0xFF007ACC.toInt() else 0xFFB89500.toInt()
+                )
+            )
         }
 
         showStyledMenuDialog(
@@ -3556,10 +3764,11 @@ class MainActivity : AppCompatActivity() {
         ) { which ->
             when (which) {
                 0 -> showCreateProjectDialog()
-                1 -> showStarterTemplatesDialog()
-                2 -> showSafImportDialog()
-                3 -> exportStudentZipFlow()
-                else -> switchProjectWithUnsavedCheck(existingProjects[which - 4])
+                1 -> showDatabaseFolderDialog()
+                2 -> showStarterTemplatesDialog()
+                3 -> showSafImportDialog()
+                4 -> exportStudentZipFlow()
+                else -> switchProjectWithUnsavedCheck(existingProjects[which - 5])
             }
         }
     }
@@ -3599,7 +3808,7 @@ class MainActivity : AppCompatActivity() {
             val name = vals[0].trim().replace(Regex("""[^\w\-]"""), "_")
             if (name.isEmpty()) return@showStyledInputDialog
             val dir = File(workspaceBaseDir, name)
-            StarterTemplates.ensureDemoProject(dir)
+            StarterTemplates.createNewProject(dir, name)
             switchProjectWithUnsavedCheck(dir)
         }
     }
@@ -4146,12 +4355,11 @@ class MainActivity : AppCompatActivity() {
         val info = gitSyncManager.inspectFolder(projectRoot)
         val activeBinding = info.savedBinding ?: info.localOriginSlug?.let {
             FolderRepoBinding(projectRoot.absolutePath, it, "main", SyncEngineMode.AUTO)
-        } ?: FolderRepoBinding(
-            projectRoot.absolutePath,
-            "ebrahimnooh29-cpu/Y-web-android",
-            "main",
-            SyncEngineMode.AUTO
-        )
+        } ?: if (projectRoot.name.startsWith("Y-web", ignoreCase = true)) {
+            FolderRepoBinding(projectRoot.absolutePath, "ebrahimnooh29-cpu/Y-web-android", "main", SyncEngineMode.AUTO)
+        } else {
+            null
+        }
         val subtitle = buildString {
             append("${projectRoot.name} • ")
             append(if (info.hasDotGit) ".git ✓" else "بدون .git")
@@ -4242,7 +4450,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showGitHubBindingDialog(info: RepoInspectResult, existing: FolderRepoBinding?) {
-        val currentSlug = existing?.repoSlug ?: info.localOriginSlug ?: "ebrahimnooh29-cpu/Y-web-android"
+        val currentSlug = existing?.repoSlug ?: info.localOriginSlug ?: if (projectRoot.name.startsWith("Y-web", ignoreCase = true)) "ebrahimnooh29-cpu/Y-web-android" else ""
         val currentBranch = existing?.branch ?: "main"
         val currentMode = existing?.mode?.name ?: "AUTO"
         showStyledInputDialog(
@@ -4472,16 +4680,13 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
                 openFileInTab(direct)
-                val outside = !direct.canonicalPath.startsWith(projectRoot.canonicalPath)
-                isExternalFileOpened = outside
-                externalSourceUri = null
-                externalFileBanner.visibility = if (outside) View.VISIBLE else View.GONE
-                externalFileBannerText.text = "ملف خارج مساحة العمل: ${direct.name}"
+                updateExternalBannerForActiveTab()
                 return
             }
         }
 
-        val tmpFile = File(cacheDir, "external_$displayName")
+        val cleanName = displayName.replace(Regex("[^\\w\\-.\u0600-\u06FF]"), "_")
+        val tmpFile = File(cacheDir, "external_$cleanName")
         if (isBinaryOrPdfFile(tmpFile)) {
             toast("ملف غير نصي: $displayName")
             return
@@ -4490,11 +4695,9 @@ class MainActivity : AppCompatActivity() {
             contentResolver.openInputStream(uri)?.use { inp ->
                 tmpFile.outputStream().use { out -> inp.copyTo(out) }
             }
+            externalUriByTempPath[tmpFile.canonicalPath] = uri
             openFileInTab(tmpFile)
-            isExternalFileOpened = true
-            externalSourceUri = uri
-            externalFileBanner.visibility = View.VISIBLE
-            externalFileBannerText.text = "ملف خارجي (Open With): $displayName"
+            updateExternalBannerForActiveTab()
         } catch (e: Exception) {
             toast("تعذر فتح الملف الخارجي: ${e.message}")
         }
@@ -4502,22 +4705,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun copyExternalFileToWorkspace() {
         val tab = tabs.getOrNull(activeTabIndex) ?: return
-        val cleanName = tab.file.name.removePrefix("external_")
+        val oldFile = tab.file
+        val oldCanon = oldFile.canonicalPath
+        val cleanName = oldFile.name.removePrefix("external_")
         val dest = File(projectRoot, cleanName)
-        dest.writeText(codeEditor.text.toString())
-        externalSourceUri?.let { uri ->
+        val content = codeEditor.text.toString()
+        dest.writeText(content)
+        externalUriByTempPath.remove(oldCanon)?.let { uri ->
             try {
                 contentResolver.openOutputStream(uri, "wt")?.use {
-                    it.write(codeEditor.text.toString().toByteArray(Charsets.UTF_8))
+                    it.write(content.toByteArray(Charsets.UTF_8))
                 }
             } catch (_: Exception) {
             }
         }
-        isExternalFileOpened = false
-        externalSourceUri = null
-        externalFileBanner.visibility = View.GONE
+        if (oldFile.parentFile?.canonicalPath == cacheDir.canonicalPath) {
+            try { oldFile.delete() } catch (_: Exception) {}
+        }
+        tab.file = dest
+        tab.buffer = content
+        tab.dirty = false
+        updateExternalBannerForActiveTab()
+        renderTabs()
         renderExplorer()
-        openFileInTab(dest)
+        runDiagnosticsAndSymbols()
         toast("تم نسخ الملف إلى ${projectRoot.name}/$cleanName")
     }
 
@@ -4542,36 +4753,42 @@ class MainActivity : AppCompatActivity() {
 
     private fun showTermuxRunCommandDialog() {
         val projPath = projectRoot.absolutePath
+        val (_, host, port) = parseTermuxEndpoint()
+        val dbDir = dbSyncManager.ensureDatabaseDir(workspaceBaseDir)
+        val dbCount = dbSyncManager.listDatabaseFiles(workspaceBaseDir).size
         val opts = listOf(
-            DialogOption("PKG", "تثبيت PHP + MariaDB وتفعيل allow-external-apps", "pkg install php mariadb", badgeColor = 0xFF1F8A70.toInt()),
-            DialogOption("PHP", "تشغيل PHP على 127.0.0.1:8000 (-t: $projPath)", "PHP built-in server", badgeColor = 0xFF007ACC.toInt()),
-            DialogOption("SQL", "استيراد stydent_school.sql إلى MariaDB المحلية", "127.0.0.1:3306", badgeColor = 0xFF4F5D95.toInt()),
-            DialogOption("DUMP", "تصدير قاعدة stydent_school إلى نسخة مؤرخة", "mariadb-dump", badgeColor = 0xFF1F8A70.toInt()),
+            DialogOption("PHP", "تشغيل PHP على $host:$port (${projectRoot.name})", "يوقف أي خادم سابق ويشغّل المشروع الحالي", badgeColor = 0xFF007ACC.toInt()),
+            DialogOption("SYNC", "مزامنة مجلد database مع Termux ($dbCount ملف)", dbDir.absolutePath, badgeColor = 0xFF1F8A70.toInt()),
+            DialogOption("SQL", "إدارة واستيراد ملفات مجلد database", "SQL / SQLite / DB", badgeColor = 0xFF4F5D95.toInt()),
+            DialogOption("DUMP", "تصدير جميع قواعد MariaDB إلى database", "mariadb-dump آمن", badgeColor = 0xFF1F8A70.toInt()),
             DialogOption("DB", "عرض قواعد البيانات المحلية", "127.0.0.1:3306", badgeColor = 0xFF8A6FB0.toInt()),
+            DialogOption("PKG", "تثبيت PHP + MariaDB وتفعيل allow-external-apps", "pkg install php mariadb", badgeColor = 0xFF2D6A4F.toInt()),
             DialogOption("COPY", "نسخ أمر تشغيل Termux PHP فقط", "Clipboard", badgeColor = 0xFF555555.toInt())
         )
         showStyledMenuDialog(
             title = "أتمتة Termux (RUN_COMMAND)",
-            subtitle = projPath,
+            subtitle = "$projPath • :$port",
             items = opts,
-            footerText = "تُستخدم أوامر قواعد البيانات محلياً على 127.0.0.1 فقط. لا تُبقِ أدوات إدارة قواعد البيانات أو خوادم الإدارة مفتوحة عند النشر."
+            footerText = "تُستخدم أوامر قواعد البيانات محلياً على 127.0.0.1 فقط."
         ) { which ->
-            val cmd = when (which) {
-                0 -> "pkg update -y && pkg install php mariadb -y && grep -qxF 'allow-external-apps = true' ~/.termux/termux.properties 2>/dev/null || echo 'allow-external-apps = true' >> ~/.termux/termux.properties && termux-reload-settings"
-                1 -> "printf 'Document root (-t): %s\\n' '$projPath'; mariadbd-safe -u root >/dev/null 2>&1 & sleep 2; php -S 127.0.0.1:8000 -t '$projPath'"
-                2 -> "mariadb -h 127.0.0.1 -P 3306 -u root < '$projPath/stydent_school.sql' && echo 'Imported stydent_school'"
-                3 -> "mkdir -p '$projPath/backups' && mariadb-dump -h 127.0.0.1 -P 3306 -u root --single-transaction stydent_school > '$projPath/backups/stydent_school_$(date +%Y%m%d_%H%M%S).sql' && echo 'Database export completed'"
-                4 -> "mariadb -h 127.0.0.1 -P 3306 -u root -e 'SHOW DATABASES;'"
-                else -> {
-                    copyTermuxPhpCommand()
-                    return@showStyledMenuDialog
+            when (which) {
+                0 -> restartTermuxServerForCurrentProject()
+                1 -> {
+                    val res = dbSyncManager.syncProjectToCentralDb(projectRoot, workspaceBaseDir)
+                    runTermuxDbSyncInteractive(dumpMariaDb = true, importSqlFile = null)
+                    toast("تم حفظ ${res.copiedCount} ملف قاعدة ومزامنتها")
                 }
-            }
-            if (!gitSyncManager.runTermuxCommand(cmd, background = false)) {
-                copyToClipboard("TermuxCmd", cmd)
-                toast("تعذر تشغيل Termux مباشرة؛ تم نسخ الأمر (فعّل allow-external-apps = true)")
-            } else {
-                toast("تم إرسال الأمر إلى Termux")
+                2 -> showDatabaseFolderDialog()
+                3 -> runTermuxDbSyncInteractive(dumpMariaDb = true, importSqlFile = null)
+                4 -> dispatchTermuxCommand(
+                    "mariadb -h 127.0.0.1 -P 3306 -u root -e 'SHOW DATABASES;'; read -n 1 -s -r -p 'اضغط أي مفتاح للإغلاق'",
+                    background = false
+                )
+                5 -> dispatchTermuxCommand(
+                    "pkg update -y && pkg install php mariadb git -y && (grep -qxF 'allow-external-apps = true' ~/.termux/termux.properties 2>/dev/null || echo 'allow-external-apps = true' >> ~/.termux/termux.properties) && termux-reload-settings && echo 'Termux Ready!'",
+                    background = false
+                )
+                else -> copyTermuxPhpCommand()
             }
         }
     }
@@ -4758,6 +4975,253 @@ class MainActivity : AppCompatActivity() {
 
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+
+    // -------------------------------------------------------------------------
+    // Helpers: YwebGuide, Preview Identity Check, Termux Permission & Database Sync
+    // -------------------------------------------------------------------------
+    private fun defaultGuideDir(): File = File(workspaceBaseDir, "YwebGuide")
+
+    private fun projectWorkspaceId(dir: File): String {
+        val canon = try { dir.canonicalPath } catch (_: Exception) { dir.absolutePath }
+        return "${dir.name}_${canon.hashCode().toUInt().toString(16)}"
+    }
+
+    private fun ensureProjectIdFile(dir: File) {
+        try {
+            if (!dir.exists()) return
+            val idFile = File(dir, ".yweb_ws_id")
+            val expected = projectWorkspaceId(dir)
+            if (!idFile.exists() || idFile.readText().trim() != expected) {
+                idFile.writeText(expected)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun parseTermuxEndpoint(): Triple<String, String, Int> {
+        val cleanBase = termuxUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:8000" }
+        val uri = Uri.parse(cleanBase)
+        val host = uri.host?.ifBlank { "127.0.0.1" } ?: "127.0.0.1"
+        val port = if (uri.port > 0) uri.port else 8000
+        return Triple(cleanBase, host, port)
+    }
+
+    private fun resolvePreviewEntryRelativePath(activeFile: File?): String {
+        val rootCanon = projectRoot.canonicalPath
+        if (activeFile != null && activeFile.exists()) {
+            val fileCanon = activeFile.canonicalPath
+            val inProject = fileCanon == rootCanon || fileCanon.startsWith(rootCanon + File.separator)
+            if (inProject) {
+                val ext = activeFile.extension.lowercase()
+                if (ext in setOf("html", "htm", "php")) {
+                    return fileCanon.removePrefix(rootCanon).trimStart('/', '\\').replace('\\', '/')
+                }
+                val parentDir = activeFile.parentFile
+                if (parentDir != null && parentDir.canonicalPath.startsWith(rootCanon)) {
+                    val localPhp = File(parentDir, "index.php")
+                    val localHtml = File(parentDir, "index.html")
+                    val relDir = parentDir.canonicalPath.removePrefix(rootCanon).trim('/', '\\').replace('\\', '/')
+                    if (localHtml.exists()) return if (relDir.isEmpty()) "index.html" else "$relDir/index.html"
+                    if (localPhp.exists()) return if (relDir.isEmpty()) "index.php" else "$relDir/index.php"
+                }
+            }
+        }
+        return when {
+            File(projectRoot, "index.html").exists() -> "index.html"
+            File(projectRoot, "index.php").exists() -> "index.php"
+            else -> "index.html"
+        }
+    }
+
+    private fun fetchTextUrl(urlStr: String, timeoutMs: Int = 700): String? {
+        return try {
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                useCaches = false
+            }
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun requestTermuxRunPermissionIfNeeded(onGranted: () -> Unit): Boolean {
+        if (!gitSyncManager.isTermuxInstalled()) {
+            toast("تطبيق Termux غير مثبّت")
+            return false
+        }
+        if (gitSyncManager.hasTermuxRunPermission()) return true
+        pendingTermuxAction = onGranted
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(GitSyncManager.TERMUX_RUN_PERMISSION),
+            termuxPermReqCode
+        )
+        return false
+    }
+
+    private fun dispatchTermuxCommand(cmd: String, background: Boolean = false) {
+        if (!gitSyncManager.isTermuxInstalled()) {
+            copyToClipboard("TermuxCmd", cmd)
+            toast("Termux غير مثبّت؛ تم نسخ الأمر للحافظة")
+            return
+        }
+        if (!requestTermuxRunPermissionIfNeeded { dispatchTermuxCommand(cmd, background) }) {
+            return
+        }
+        val (ok, reason) = gitSyncManager.runTermuxCommandDetailed(cmd, background)
+        if (ok) {
+            if (!background) toast("تم إرسال الأمر إلى Termux")
+        } else {
+            copyToClipboard("TermuxCmd", cmd)
+            val msg = when (reason) {
+                "NO_PERMISSION" -> "يلزم منح صلاحية RUN_COMMAND؛ تم نسخ الأمر"
+                else -> "تعذر تشغيل Termux تلقائياً (فعّل allow-external-apps = true)؛ تم نسخ الأمر"
+            }
+            toast(msg)
+        }
+    }
+
+    private fun restartTermuxServerForCurrentProject() {
+        ensureProjectIdFile(projectRoot)
+        val (_, host, port) = parseTermuxEndpoint()
+        val cmd = gitSyncManager.buildPhpServerCommand(projectRoot, host, port, startMariaDb = true)
+        dispatchTermuxCommand(cmd, background = false)
+    }
+
+    private fun syncDatabaseFilesAndMaybeTermux(silent: Boolean) {
+        if (!::dbSyncManager.isInitialized || !::projectRoot.isInitialized) return
+        val res = dbSyncManager.syncProjectToCentralDb(projectRoot, workspaceBaseDir)
+        if (!silent) toast("تم حفظ ${res.copiedCount} ملف في YwebWorkspace/database")
+        if (res.copiedCount > 0) maybeAutoTriggerTermuxDbSync()
+    }
+
+    private fun maybeAutoTriggerTermuxDbSync() {
+        if (!autoSyncDbWithTermux) return
+        if (!gitSyncManager.isTermuxInstalled() || !gitSyncManager.hasTermuxRunPermission()) return
+        if (!dbSyncManager.shouldTriggerAutoSync(15_000L)) return
+        val cmd = dbSyncManager.buildTermuxSyncCommand(workspaceBaseDir, importSqlFile = null, dumpMariaDb = false, interactivePause = false)
+        gitSyncManager.runTermuxCommandDetailed(cmd, background = true)
+    }
+
+    private fun runTermuxDbSyncInteractive(dumpMariaDb: Boolean, importSqlFile: File?) {
+        val cmd = dbSyncManager.buildTermuxSyncCommand(workspaceBaseDir, importSqlFile = importSqlFile, dumpMariaDb = dumpMariaDb, interactivePause = true)
+        dispatchTermuxCommand(cmd, background = false)
+    }
+
+    private fun showDatabaseFolderDialog() {
+        val dbDir = dbSyncManager.ensureDatabaseDir(workspaceBaseDir)
+        val files = dbSyncManager.listDatabaseFiles(workspaceBaseDir)
+        val opts = mutableListOf(
+            DialogOption("SYNC", "مزامنة الآن مع Termux (آمن)", "نسخ أحدث + تصدير MariaDB", badgeColor = 0xFF1F8A70.toInt()),
+            DialogOption("SAVE", "نسخ قواعد المشروع الحالي إلى database", projectRoot.name, badgeColor = 0xFF007ACC.toInt()),
+            DialogOption("COPY", "نسخ أمر المزامنة للحافظة", "Clipboard", badgeColor = 0xFF555555.toInt())
+        )
+        files.forEach { f ->
+            val ext = f.extension.uppercase()
+            val kb = ((f.length() + 1023L) / 1024L)
+            opts.add(DialogOption(ext.take(4), f.name, "$kb KB • انقر للاستيراد أو النسخ للمشروع", badgeColor = 0xFF4F5D95.toInt()))
+        }
+        showStyledMenuDialog(
+            title = "مجلد database (${files.size})",
+            subtitle = dbDir.absolutePath,
+            items = opts
+        ) { which ->
+            when (which) {
+                0 -> runTermuxDbSyncInteractive(dumpMariaDb = true, importSqlFile = null)
+                1 -> syncDatabaseFilesAndMaybeTermux(silent = false)
+                2 -> {
+                    val cmd = dbSyncManager.buildTermuxSyncCommand(workspaceBaseDir, importSqlFile = null, dumpMariaDb = true, interactivePause = false)
+                    copyToClipboard("DbSyncCmd", cmd)
+                    toast("تم نسخ أمر مزامنة قاعدة البيانات")
+                }
+                else -> {
+                    val chosen = files[which - 3]
+                    val isSql = chosen.extension.equals("sql", ignoreCase = true)
+                    val actions = mutableListOf(
+                        DialogOption("COPY", "نسخ إلى المشروع الحالي (${projectRoot.name})", chosen.name, badgeColor = 0xFF007ACC.toInt())
+                    )
+                    if (isSql) {
+                        actions.add(DialogOption("SQL", "استيراد إلى MariaDB في Termux", "127.0.0.1:3306", badgeColor = 0xFF1F8A70.toInt()))
+                        actions.add(DialogOption("EDIT", "فتح وتحرير الملف داخل Y-web", chosen.name, badgeColor = 0xFF4F5D95.toInt()))
+                    }
+                    showStyledMenuDialog(
+                        title = chosen.name,
+                        subtitle = chosen.absolutePath,
+                        items = actions
+                    ) { actIdx ->
+                        when (actIdx) {
+                            0 -> {
+                                try {
+                                    val dest = dbSyncManager.copyDbFileToProject(chosen, projectRoot)
+                                    renderExplorer()
+                                    toast("تم نسخ ${dest.name} إلى ${projectRoot.name}")
+                                } catch (e: Exception) {
+                                    toast("فشل النسخ: ${e.message}")
+                                }
+                            }
+                            1 -> if (isSql) runTermuxDbSyncInteractive(dumpMariaDb = false, importSqlFile = chosen)
+                            2 -> if (isSql) openFileInTab(chosen)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun closeTabsMatchingPath(oldCanon: String, isDir: Boolean) {
+        val prefix = oldCanon + File.separator
+        val toRemove = tabs.indices.filter { idx ->
+            val tc = try { tabs[idx].file.canonicalPath } catch (_: Exception) { tabs[idx].file.absolutePath }
+            tc == oldCanon || (isDir && tc.startsWith(prefix))
+        }.sortedDescending()
+        for (idx in toRemove) {
+            tabs[idx].dirty = false
+            externalUriByTempPath.remove(try { tabs[idx].file.canonicalPath } catch (_: Exception) { tabs[idx].file.absolutePath })
+            tabs.removeAt(idx)
+        }
+        if (tabs.isEmpty()) {
+            activeTabIndex = -1
+            isProgrammaticEdit = true
+            codeEditor.setText("")
+            isProgrammaticEdit = false
+            updateExternalBannerForActiveTab()
+            renderTabs()
+        } else {
+            selectTab(activeTabIndex.coerceIn(0, tabs.lastIndex))
+        }
+        updateProjectChip()
+        updateUndoRedoButtons()
+    }
+
+    private fun updateExternalBannerForActiveTab() {
+        if (!::externalFileBanner.isInitialized || !::externalFileBannerText.isInitialized) return
+        val tab = tabs.getOrNull(activeTabIndex)
+        if (tab == null) {
+            isExternalFileOpened = false
+            externalSourceUri = null
+            externalFileBanner.visibility = View.GONE
+            return
+        }
+        val canon = try { tab.file.canonicalPath } catch (_: Exception) { tab.file.absolutePath }
+        val rootCanon = try { projectRoot.canonicalPath } catch (_: Exception) { projectRoot.absolutePath }
+        val extUri = externalUriByTempPath[canon]
+        val outside = extUri != null || (!canon.startsWith(rootCanon + File.separator) && canon != rootCanon)
+        isExternalFileOpened = outside
+        externalSourceUri = extUri
+        if (outside) {
+            externalFileBanner.visibility = View.VISIBLE
+            val cleanName = tab.file.name.removePrefix("external_")
+            externalFileBannerText.text = if (extUri != null) "ملف خارجي (Open With): $cleanName" else "ملف خارج المشروع: $cleanName"
+        } else {
+            externalFileBanner.visibility = View.GONE
+        }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

@@ -16,3 +16,7 @@ keystore.properties
 .yweb_trash/
 *.apk
 *.aab
+
+.yweb_ws_id
+.yweb_guide_ver
+.backups/

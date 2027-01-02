@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>دليل Y-web v4.2 — YwebGuide</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>
+    <div class="container">
+      <span class="badge">Y-web v4.2 • الدليل التفاعلي الرسمي (YwebGuide)</span>
+      <h1>مرحباً بك في بيئة Y-web</h1>
+      <p class="subtitle">هذا المجلد الافتراضي <code>YwebGuide</code> يحوي ملفات الشرح العملية الخاصة بالتطبيق (التحرير، المعاينة، مجلد <code>database</code> والمزامنة مع Termux، GitHub، Gemini، وتشخيص الأخطاء).</p>
+
+      <div class="search-bar">
+        <input id="searchInput" type="search" placeholder="ابحث في الشرح والأوامر (مثال: database, Termux, 404, socket, GitHub, RUN_COMMAND)...">
+        <button class="btn primary" type="button" onclick="resetFilters()">إظهار الكل</button>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-target="sec-overview" onclick="switchTab(this)">نظرة عامة</button>
+        <button class="tab-btn" data-target="sec-database" onclick="switchTab(this)">مجلد database والمزامنة</button>
+        <button class="tab-btn" data-target="sec-termux" onclick="switchTab(this)">Termux و PHP</button>
+        <button class="tab-btn" data-target="sec-ai" onclick="switchTab(this)">مساعد Gemini</button>
+        <button class="tab-btn" data-target="sec-github" onclick="switchTab(this)">GitHub والعمل الجماعي</button>
+        <button class="tab-btn" data-target="sec-troubleshooting" onclick="switchTab(this)">الأخطاء والحلول</button>
+        <button class="tab-btn" data-target="sec-checklist" onclick="switchTab(this)">ما الجديد</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- نظرة عامة -->
+    <section id="sec-overview" class="panel-section active">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>1. هيكل مساحة العمل YwebWorkspace</h2>
+          <p>تُحفظ جميع مشاريعك وقواعد بياناتك في المجلد المشترك التالي ليسهل وصول Termux إليه مباشرةً:</p>
+          <pre>/storage/emulated/0/Download/YwebWorkspace/
+├── YwebGuide/        # مجلد الشرح الافتراضي (هذه الملفات)
+├── database/         # مجلد قواعد البيانات المشترك مع Termux
+└── &lt;اسم-مشروعك&gt;/    # مشاريعك البرمجية</pre>
+          <p class="muted">الملفات داخل <code>YwebGuide</code> قابلة للقراءة والتعديل والتجربة الحرة؛ ويمكنك إنشاء مشروعك الجديد من اسم المشروع في الشريط العلوي.</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>2. المعاينة الدقيقة للملف والمشروع النشط</h2>
+          <ul>
+            <li>يعرض التطبيق دائماً <strong>اسم المشروع النشط ومسار الملف</strong> داخل سجل Console في شاشة المعاينة.</li>
+            <li>عند فتح ملف غير <code>HTML/PHP</code> (مثل <code>style.css</code> أو <code>app.js</code> أو <code>.sql</code>)، يبحث التطبيق عن <code>index.php</code> أو <code>index.html</code> في مجلد الملف الحالي ثم في جذر المشروع.</li>
+            <li>في وضع <strong>Termux PHP</strong>، يتحقق التطبيق عبر علامة داخلية مخفية <code>.yweb_ws_id</code> أن خادم <code>127.0.0.1:8000</code> يخدم المشروع النشط نفسه — فلا يعرض مشروعاً قديماً بصمت!</li>
+            <li>الملفات الخارجية المفتوحة عبر «فتح بواسطة» تُعاين مباشرةً ويمكن حفظها أو نسخها إلى <code>YwebWorkspace</code>.</li>
+          </ul>
+        </article>
+
+        <article class="card searchable">
+          <h2>3. المحرر والتراجع (Undo/Redo) وPHP المختصر</h2>
+          <ul>
+            <li>جميع عمليات التعديل (<strong>التعليق <code>//</code></strong>، <strong>التنسيق <code>Fmt</code></strong>، <strong>البحث والاستبدال</strong>، <strong>الطي</strong>، و<strong>الإصلاح السريع</strong>) تحفظ سجل التراجع <code>↶ Undo</code>.</li>
+            <li>يدعم التلوين والإكمال التلقائي وتشخيص الأخطاء ملفات <strong>PHP المختلط مع HTML</strong> بما فيها الوسوم القصيرة <code>&lt;? ?&gt;</code> و<code>&lt;?= ?&gt;</code> (مع استثناء <code>&lt;?xml</code>).</li>
+            <li>زر <code>Tab</code> يقبل اقتراح الإكمال التلقائي عند ظهوره أو يزيح السطور المحددة دفعة واحدة.</li>
+          </ul>
+        </article>
+
+        <article class="card searchable">
+          <h2>4. المستكشف والإعدادات السريعة</h2>
+          <ul>
+            <li><strong>الضغط المطوّل على المجلد:</strong> إعادة تسمية، <strong>إخفاء من المستكشف</strong>، نسخ المسار، أو الحذف. (استعد المجلدات المخفية من أيقونة <code>👁</code>).</li>
+            <li><strong>حجم الخط:</strong> مدمج في صف واحد بأزرار <code>−</code> و<code>+</code> داخل الإعدادات.</li>
+            <li><strong>الأشرطة السفلية:</strong> تعطيل شريط الاقتراحات وشريط الرموز/Tab بشكل مستقل.</li>
+            <li><strong>أزرار الصوت:</strong> تحريك المؤشر يمين/يسار أو أعلى/أسفل أثناء التحرير.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- مجلد database والمزامنة -->
+    <section id="sec-database" class="panel-section">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>1. مجلد YwebWorkspace/database المشترك</h2>
+          <p>يُنشئ التطبيق تلقائياً مجلداً مخصصاً لجميع قواعد البيانات في المسار:</p>
+          <pre>/storage/emulated/0/Download/YwebWorkspace/database/</pre>
+          <p>الامتدادات المدعومة تلقائياً: <code>.sql</code>، <code>.sqlite</code>، <code>.sqlite3</code>، <code>.db</code>.</p>
+          <div class="alert ok">عند حفظ أي ملف قاعدة بيانات داخل مشروعك، ينسخ Y-web النسخة الأحدث غير الفارغة إلى مجلد <code>database</code> تلقائياً (مع نسخة احتياطية داخل <code>database/.backups/</code> قبل استبدال أي ملف قديم).</div>
+        </article>
+
+        <article class="card searchable">
+          <h2>2. المزامنة التلقائية مع Termux</h2>
+          <ul>
+            <li>تأكد من منح صلاحية <strong>الوصول إلى الملفات</strong> وصلاحية <strong>تشغيل أوامر Termux (<code>RUN_COMMAND</code>)</strong>.</li>
+            <li>تأكد من وجود السطر <code>allow-external-apps = true</code> في <code>~/.termux/termux.properties</code> ثم نفّذ <code>termux-reload-settings</code>.</li>
+            <li>يمكنك تفعيل أو إيقاف <strong>«المزامنة التلقائية لمجلد database مع Termux»</strong> من الإعدادات أو من قائمة <strong>🗄 قواعد البيانات</strong>.</li>
+            <li>المزامنة الخلفية تنسخ الملفات الأحدث فقط ولا تُنفّذ أوامر SQL مدمرة بصمت؛ أما الاستيراد إلى MariaDB فيتم بأمر مرئي من قائمة Termux أو إدارة قواعد البيانات.</li>
+          </ul>
+        </article>
+
+        <article class="card searchable">
+          <h2>3. مولّد أمر مزامنة قاعدة بيانات مخصّصة</h2>
+          <div class="field-row">
+            <input id="dbNameInput" type="text" value="stydent_school" placeholder="اسم قاعدة البيانات في MariaDB">
+            <button class="btn primary" type="button" onclick="buildDbSyncCmd()">تحديث الأمر</button>
+            <button class="btn" type="button" onclick="copyText('dbSyncPreview')">نسخ الأمر</button>
+          </div>
+          <pre id="dbSyncPreview">DB_DIR="/storage/emulated/0/Download/YwebWorkspace/database"
+BACKUP_DIR="$HOME/yweb_db_backups"
+mkdir -p "$DB_DIR" "$BACKUP_DIR"
+
+cp -u "$DB_DIR"/*.sql "$DB_DIR"/*.sqlite "$DB_DIR"/*.sqlite3 "$DB_DIR"/*.db "$BACKUP_DIR"/ 2&gt;/dev/null || true
+
+if mariadb-admin -h 127.0.0.1 -P 3306 -u root ping &gt;/dev/null 2&gt;&amp;1; then
+  mariadb-dump -h 127.0.0.1 -P 3306 -u root --single-transaction --databases stydent_school &gt; "$BACKUP_DIR/stydent_school_$(date +%Y%m%d_%H%M%S).sql"
+  cp -f "$BACKUP_DIR"/stydent_school_*.sql "$DB_DIR/stydent_school.sql" 2&gt;/dev/null || true
+fi</pre>
+        </article>
+
+        <article class="card searchable">
+          <h2>4. مثال اتصال PHP صحيح (بدون خطأ socket)</h2>
+          <p>استخدم TCP صراحةً (<code>127.0.0.1</code> والمنفذ <code>3306</code>) بدلاً من <code>localhost</code>:</p>
+          <pre id="cmdPdo">&lt;?php
+$pdo = new PDO(
+    'mysql:host=127.0.0.1;port=3306;dbname=stydent_school;charset=utf8mb4',
+    'root',
+    '',
+    [
+        PDO::ATTR_ERRMODE =&gt; PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE =&gt; PDO::FETCH_ASSOC,
+    ]
+);</pre>
+          <button class="btn primary" type="button" onclick="copyText('cmdPdo')">نسخ كود الاتصال</button>
+        </article>
+      </div>
+    </section>
+
+    <!-- Termux و PHP -->
+    <section id="sec-termux" class="panel-section">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>1. تجهيز Termux وتفعيل RUN_COMMAND</h2>
+          <pre id="cmdInstall">pkg update -y &amp;&amp; pkg upgrade -y
+pkg install php mariadb git -y
+termux-setup-storage
+mkdir -p "$HOME/storage/downloads/YwebWorkspace/database" "$HOME/yweb_db_backups"
+grep -qxF 'allow-external-apps = true' ~/.termux/termux.properties 2&gt;/dev/null || echo 'allow-external-apps = true' &gt;&gt; ~/.termux/termux.properties
+termux-reload-settings</pre>
+          <button class="btn primary" type="button" onclick="copyText('cmdInstall')">نسخ أوامر التجهيز</button>
+          <p class="muted">وافق على صلاحية تشغيل أوامر Termux من داخل Y-web عند أول طلب.</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>2. تشغيل خادم PHP للمشروع النشط (مع إيقاف القديم)</h2>
+          <p>إذا ظهر مشروع آخر عند المعاينة، فالسبب أن خادماً سابقاً ما زال يعمل على المنفذ <code>8000</code>. استخدم هذا النمط لإعادة التشغيل النظيف:</p>
+          <pre id="cmdRun">PROJECT="$HOME/storage/downloads/YwebWorkspace/اسم_المشروع"
+for p in $(pgrep -x php 2&gt;/dev/null); do tr '\0' ' ' &lt; /proc/$p/cmdline | grep -q ':8000' &amp;&amp; kill $p; done
+php -S 127.0.0.1:8000 -t "$PROJECT"</pre>
+          <button class="btn primary" type="button" onclick="copyText('cmdRun')">نسخ أمر التشغيل النظيف</button>
+          <p class="muted">الأزرار داخل Y-web تقرأ المنفذ من إعدادات الخادم تلقائياً (حتى لو غيّرته إلى <code>8001</code>) وتوقف الخادم السابق قبل تشغيل الجديد.</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>3. تهيئة وتشغيل MariaDB</h2>
+          <pre id="cmdMaria">mariadb-install-db --datadir="$PREFIX/var/lib/mysql"
+mariadbd-safe --datadir="$PREFIX/var/lib/mysql" &amp;
+sleep 2
+mariadb-admin -h 127.0.0.1 -P 3306 -u root ping</pre>
+          <button class="btn primary" type="button" onclick="copyText('cmdMaria')">نسخ أوامر MariaDB</button>
+          <div class="alert">لا تُكرر <code>mariadb-install-db</code> فوق قاعدة بيانات قائمة؛ يُنفَّذ مرة واحدة فقط بعد التثبيت.</div>
+        </article>
+
+        <article class="card searchable">
+          <h2>4. استيراد وتصدير SQL من مجلد database</h2>
+          <pre id="cmdImport">DB_DIR="$HOME/storage/downloads/YwebWorkspace/database"
+ls -lh "$DB_DIR"
+# إذا كان الملف ينشئ القاعدة (CREATE DATABASE / USE):
+mariadb -h 127.0.0.1 -P 3306 -u root &lt; "$DB_DIR/stydent_school.sql"
+# أو حدد اسم القاعدة يدوياً إذا لم يحتو الملف على USE:
+# mariadb -h 127.0.0.1 -P 3306 -u root stydent_school &lt; "$DB_DIR/stydent_school.sql"</pre>
+          <button class="btn primary" type="button" onclick="copyText('cmdImport')">نسخ أوامر الاستيراد</button>
+        </article>
+      </div>
+    </section>
+
+    <!-- مساعد Gemini -->
+    <section id="sec-ai" class="panel-section">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>ضبط مساعد الذكاء الاصطناعي على Gemini</h2>
+          <p>لا تحفظ مفتاح API داخل المستودع أو ملفات المشروع المنشورة. أضف المفتاح محلياً فقط داخل إعدادات المساعد في Y-web.</p>
+          <div class="field-row">
+            <select id="geminiModel">
+              <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+            </select>
+            <input id="geminiKey" type="password" placeholder="معاينة محلية للمفتاح (لا يُحفظ)">
+          </div>
+          <div class="field-row">
+            <button class="btn primary" type="button" onclick="previewGeminiConfig()">توليد رابط الاختبار</button>
+            <button class="btn" type="button" onclick="copyText('geminiEndpoint')">نسخ Endpoint</button>
+          </div>
+          <pre id="geminiEndpoint">https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent</pre>
+          <p class="muted" id="geminiStatus">الأخطاء الشائعة: 401/403 (مفتاح غير صالح)، 404 (اسم نموذج خاطئ)، 429 (تجاوز الحصة).</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- GitHub والعمل الجماعي -->
+    <section id="sec-github" class="panel-section">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>مزامنة GitHub الآمنة</h2>
+          <div class="btn-row">
+            <span class="pill">🔗 ربط كل مجلد بمستودعه</span>
+            <span class="pill">⬇ Pull آمن مع نسخة احتياطية</span>
+            <span class="pill">⬆ Push بدون --force</span>
+            <span class="pill">🚫 استبعاد الأسرار</span>
+          </div>
+          <ul>
+            <li>يحتفظ التطبيق بربط مستقل لكل مجلد مشروع (ولا يربط المشاريع الجديدة بمستودع التطبيق تلقائياً لتفادي الكتابة فوقه بالخطأ).</li>
+            <li>يستبعد التطبيق تلقائياً <code>.yweb_ws_id</code>، <code>.yweb_backups/</code>، <code>.yweb_trash/</code>، <code>.git-credentials</code>، <code>*.jks</code>، و<code>keystore.properties</code>.</li>
+          </ul>
+        </article>
+
+        <article class="card searchable">
+          <h2>مولّد أوامر Git</h2>
+          <div class="field-row">
+            <input id="ghUrl" type="text" placeholder="الصق رابط المستودع هنا">
+            <input id="ghBranch" type="text" value="main" placeholder="الفرع">
+          </div>
+          <div class="field-row">
+            <button class="btn primary" type="button" onclick="parseAndBuildGit()">تحليل الرابط وتوليد الأوامر</button>
+            <button class="btn" type="button" onclick="copyText('ghCmd')">نسخ الأوامر</button>
+          </div>
+          <p class="muted" id="ghParsed">الحالة: لم يُلصق رابط بعد.</p>
+          <pre id="ghCmd">git status
+git fetch origin
+git pull --rebase origin main
+git add . &amp;&amp; git commit -m "sync from Y-web" &amp;&amp; git push origin main</pre>
+        </article>
+      </div>
+    </section>
+
+    <!-- تشخيص الأخطاء -->
+    <section id="sec-troubleshooting" class="panel-section">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>1. تظهر صفحة مشروع آخر عند المعاينة</h2>
+          <p>غالباً ما يكون خادم <code>php -S 127.0.0.1:8000</code> في Termux لا يزال يعمل على مجلد مشروع سابق. Y-web يتحقق الآن من <code>.yweb_ws_id</code>؛ اضغط زر <strong>Termux ← تشغيل PHP للمشروع النشط</strong> لإيقاف الخادم القديم وتشغيل المشروع الحالي.</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>2. تعذّر تشغيل أوامر Termux (SecurityException)</h2>
+          <ol>
+            <li>امنح Y-web صلاحية <strong>تشغيل أوامر Termux</strong> (يُطلب منك تلقائياً عند الضغط).</li>
+            <li>نفّذ في Termux: <code>echo 'allow-external-apps = true' &gt;&gt; ~/.termux/termux.properties &amp;&amp; termux-reload-settings</code>.</li>
+          </ol>
+        </article>
+
+        <article class="card searchable">
+          <h2>3. خطأ socket مع localhost عند الاتصال بـ MariaDB</h2>
+          <p>استبدل <code>localhost</code> بـ <code>127.0.0.1</code> والمنفذ <code>3306</code> في كود PHP، وتأكد من نجاح <code>mariadb-admin -h 127.0.0.1 -P 3306 -u root ping</code>.</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>4. Unexpected token '&lt;' عند قراءة JSON</h2>
+          <p>الرد كان HTML لخطأ 404 أو تحذير PHP أو أنك على الخادم المدمج الذي لا ينفّذ PHP. الخادم المدمج يعيد الآن رسالة JSON واضحة لطلبات <code>api*.php</code>، وتأكد من تفعيل <strong>Termux PHP</strong> للملفات البرمجية.</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>5. خطأ 404 أو ملف index غير موجود</h2>
+          <p>تحقق من وجود <code>index.html</code> أو <code>index.php</code> في مجلد المشروع النشط ومن صحة مسار <code>-t</code> في Termux وحالة الأحرف في اسم الملف.</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>6. فقدان ملفات SQL أو خوف من التصفير</h2>
+          <p>كل ملف قاعدة تحفظه يُنسخ تلقائياً إلى <code>Download/YwebWorkspace/database/</code> مع حفظ النسخة السابقة داخل <code>.backups/</code>، وتُحفظ نسخة في <code>~/yweb_db_backups/</code> عند المزامنة مع Termux.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- قائمة الإصلاحات -->
+    <section id="sec-checklist" class="panel-section">
+      <article class="card searchable">
+        <h2>أبرز إصلاحات الترابط في هذه النسخة</h2>
+        <div class="checklist">
+          <label><input type="checkbox" checked> استبدال مجلد <code>DemoProject</code> الافتراضي بمجلد <code>YwebGuide</code> الذي يضم ملفات الشرح الحقيقية للتطبيق</label>
+          <label><input type="checkbox" checked> إصلاح خطأ المعاينة عبر التحقق من هوية المشروع (<code>.yweb_ws_id</code>) واختيار <code>index.php/html</code> الصحيح</label>
+          <label><input type="checkbox" checked> إضافة مجلد <code>YwebWorkspace/database</code> المركزي مع الحفظ الآمن والمزامنة التلقائية مع Termux</label>
+          <label><input type="checkbox" checked> إصلاح أخطاء البناء في <code>MainActivity.kt</code> و<code>DatabaseSyncManager.kt</code> (وإظهار زر المزامنة دائماً في الإعدادات)</label>
+          <label><input type="checkbox" checked> طلب صلاحية <code>com.termux.permission.RUN_COMMAND</code> وقت التشغيل ليعمل التكامل مع Termux فعلياً</label>
+          <label><input type="checkbox" checked> الحفاظ على سجل <code>Undo/Redo</code> في التنسيق والتعليق والاستبدال والطي</label>
+          <label><input type="checkbox" checked> إضافة خيار «إخفاء المجلد» في قائمة الإجراءات وتحديث التبويبات عند إعادة تسمية/حذف المجلدات</label>
+          <label><input type="checkbox" checked> إصلاح دعم الوسوم القصيرة <code>&lt;? ?&gt;</code> في <code>WebLanguage</code> و<code>ProjectDiagnostics</code> و<code>MainActivity</code></label>
+          <label><input type="checkbox" checked> إصلاح حفظ وبانر الملفات الخارجية (<code>Open With</code>) وإزالة التكرار عند النسخ</label>
+          <label><input type="checkbox" checked> منع ربط المشاريع الجديدة تلقائياً بمستودع التطبيق <code>Y-web-android</code></label>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">تم النسخ</div>
+
+  <script src="guide.js"></script>
+</body>
+</html>

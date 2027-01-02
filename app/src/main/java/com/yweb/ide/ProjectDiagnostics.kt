@@ -37,10 +37,19 @@ object ProjectDiagnostics {
             var inPhp = false
             lines.forEachIndexed { idx, line ->
                 val t = line.trim()
-                if (t.contains("<?php")) inPhp = true
-                if (inPhp && (t.startsWith("$") || t.startsWith("echo ") || t.startsWith("return ")) &&
-                    !t.endsWith(";") && !t.endsWith("{") && !t.endsWith("}") &&
-                    !t.endsWith("[") && !t.endsWith(",") && !t.endsWith("?>") && !t.endsWith("=>")
+                if (t.isEmpty() || t.startsWith("//") || t.startsWith("#") || t.startsWith("/*") || t.startsWith("*")) {
+                    return@forEachIndexed
+                }
+                val hasOpen = Regex("""<\?(?!xml)""", RegexOption.IGNORE_CASE).containsMatchIn(t)
+                if (hasOpen) inPhp = true
+                val stripped = t.substringBefore("//").trimEnd()
+                val endsClean = stripped.endsWith(";") || stripped.endsWith("{") || stripped.endsWith("}") ||
+                    stripped.endsWith("[") || stripped.endsWith("(") || stripped.endsWith(",") ||
+                    stripped.endsWith("?>") || stripped.endsWith("=>") || stripped.endsWith(":") ||
+                    stripped.endsWith(".") || stripped.endsWith("->") || stripped.endsWith("&&") ||
+                    stripped.endsWith("||") || stripped.endsWith("?")
+                if (inPhp && (stripped.startsWith("$") || stripped.startsWith("echo ") || stripped.startsWith("return ")) &&
+                    !endsClean
                 ) {
                     out.add(DiagnosticItem(idx + 1, "متوقع فاصلة منقوطة ';' في نهاية السطر ${idx + 1}", true))
                 }

@@ -1,0 +1,2 @@
+-keep class io.github.rosemoe.sora.** { *; }
+-keep class com.yweb.ide.** { *; }

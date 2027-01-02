@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -175,7 +176,7 @@ class GitSyncManager(
             backupRoot.mkdirs()
             val files = folder.listFiles().orEmpty()
             for (f in files) {
-                if (f.name == ".git" || f.name == ".yweb_backups" || f.name == ".yweb_trash" || f.name == ".git-credentials" || f.name == "keystore.properties" || f.name.endsWith(".jks") || f.name.endsWith(".keystore")) continue
+                if (f.name == ".git" || f.name == ".yweb_backups" || f.name == ".backups" || f.name == ".yweb_trash" || f.name == ".yweb_ws_id" || f.name == ".git-credentials" || f.name == "keystore.properties" || f.name.endsWith(".jks") || f.name.endsWith(".keystore")) continue
                 copyRecursivelySafe(f, File(backupRoot, f.name))
             }
             backupRoot
@@ -217,21 +218,54 @@ class GitSyncManager(
         return count
     }
 
-    fun runTermuxCommand(script: String, background: Boolean = false): Boolean {
-        if (!isTermuxInstalled()) return false
+    fun hasTermuxRunPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            TERMUX_RUN_PERMISSION
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun runTermuxCommandDetailed(script: String, background: Boolean = false): Pair<Boolean, String> {
+        if (!isTermuxInstalled()) return false to "NOT_INSTALLED"
+        if (!hasTermuxRunPermission()) return false to "NO_PERMISSION"
         return try {
             val intent = Intent("com.termux.RUN_COMMAND").apply {
                 setClassName("com.termux", "com.termux.app.RunCommandService")
                 putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
                 putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", script))
+                putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
                 putExtra("com.termux.RUN_COMMAND_BACKGROUND", background)
             }
             context.startService(intent)
-            true
+            true to "OK"
         } catch (_: SecurityException) {
-            false
+            false to "NO_PERMISSION"
         } catch (_: Exception) {
-            false
+            false to "BLOCKED"
+        }
+    }
+
+    fun runTermuxCommand(script: String, background: Boolean = false): Boolean {
+        return runTermuxCommandDetailed(script, background).first
+    }
+
+    fun buildPhpServerCommand(projectDir: File, host: String, port: Int, startMariaDb: Boolean = true): String {
+        val qPath = escapeShell(projectDir.absolutePath)
+        val qBind = escapeShell("$host:$port")
+        val qPortMatch = escapeShell(":$port")
+        return buildString {
+            append("printf 'Y-web Active Project: %s\n' $qPath; ")
+            append("for pid in \$(pgrep -x php 2>/dev/null || true); do ")
+            append("if tr '\0' ' ' < "/proc/\$pid/cmdline" 2>/dev/null | grep -qF -- $qPortMatch; then ")
+            append("kill "\$pid" 2>/dev/null || true; ")
+            append("fi; ")
+            append("done; sleep 0.3; ")
+            if (startMariaDb) {
+                append("if command -v mariadbd-safe >/dev/null 2>&1 && ! mariadb-admin -h 127.0.0.1 -P 3306 -u root ping >/dev/null 2>&1; then ")
+                append("mariadbd-safe --datadir="\$PREFIX/var/lib/mysql" >/dev/null 2>&1 & sleep 2; ")
+                append("fi; ")
+            }
+            append("php -S $qBind -t $qPath")
         }
     }
 
@@ -307,7 +341,7 @@ class GitSyncManager(
                     append("cd $path && ")
                     append("git config --global --add safe.directory $path; ")
                     append("if [ ! -d .git ]; then git init && git branch -M $branch && git remote add origin $remoteUrl; fi; ")
-                    append("for pat in '.yweb_backups/' '.yweb_trash/' '.git-credentials' '*.jks' '*.keystore' 'keystore.properties'; do grep -qxF \"\$pat\" .gitignore 2>/dev/null || echo \"\$pat\" >> .gitignore; done; ")
+                    append("for pat in '.yweb_backups/' '.backups/' '.yweb_trash/' '.yweb_ws_id' '.git-credentials' '*.jks' '*.keystore' 'keystore.properties'; do grep -qxF \"\$pat\" .gitignore 2>/dev/null || echo \"\$pat\" >> .gitignore; done; ")
                     append("git add $targetAdd && ")
                     append("git commit -m $msg || echo 'لا توجد تغييرات جديدة للحفظ'; ")
                     append("git fetch origin && git pull --rebase origin $branch && git -c remote.origin.mirror=false push -u origin $pushRefspec; ")
@@ -372,7 +406,7 @@ class GitSyncManager(
                 val item = tree.getJSONObject(i)
                 if (item.optString("type") != "blob") continue
                 val relPath = item.optString("path")
-                if (relPath == ".git" || relPath.startsWith(".git/") || relPath.startsWith(".yweb_backups") || relPath.startsWith(".yweb_trash") || relPath == ".git-credentials") continue
+                if (relPath == ".git" || relPath.startsWith(".git/") || relPath.startsWith(".yweb_backups") || relPath.startsWith(".backups") || relPath.startsWith(".yweb_trash") || relPath == ".yweb_ws_id" || relPath == ".git-credentials") continue
                 val size = item.optInt("size", 0)
                 if (size > 512 * 1024) continue
 
@@ -492,7 +526,7 @@ class GitSyncManager(
         if (out.size >= limit) return
         dir.listFiles().orEmpty().sortedBy { it.name }.forEach { f ->
             if (out.size >= limit) return
-            if (f.name == ".git" || f.name == ".yweb_backups" || f.name == ".yweb_trash" || f.name == ".git-credentials" || f.name == "keystore.properties" || f.name.endsWith(".jks") || f.name.endsWith(".keystore")) return@forEach
+            if (f.name == ".git" || f.name == ".yweb_backups" || f.name == ".backups" || f.name == ".yweb_trash" || f.name == ".yweb_ws_id" || f.name == ".git-credentials" || f.name == "keystore.properties" || f.name.endsWith(".jks") || f.name.endsWith(".keystore")) return@forEach
             if (f.isDirectory) {
                 collectTextFiles(root, f, out, limit)
             } else if (f.length() <= 512 * 1024) {
@@ -512,6 +546,7 @@ class GitSyncManager(
     private fun escapeShell(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
 
     companion object {
+        const val TERMUX_RUN_PERMISSION = "com.termux.permission.RUN_COMMAND"
         private const val KEY_GH_PAT = "yweb_github_pat_local"
     }
 }

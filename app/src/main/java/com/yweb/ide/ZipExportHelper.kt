@@ -10,7 +10,7 @@ import java.util.zip.ZipOutputStream
 object ZipExportHelper {
 
     private val sensitiveNames = setOf(
-        ".env", ".git", ".git-credentials", ".yweb_trash", ".DS_Store", "Thumbs.db", "id_rsa"
+        ".env", ".git", ".git-credentials", ".yweb_trash", ".yweb_backups", ".yweb_ws_id", ".yweb_guide_ver", ".backups", ".DS_Store", "Thumbs.db", "id_rsa"
     )
     private val sensitiveExtensions = setOf("key", "pem", "p12", "jks", "keystore", "tmp", "bak", "log")
 
@@ -60,6 +60,7 @@ object ZipExportHelper {
                 child.extension.lowercase() in sensitiveExtensions ||
                 lowName.contains("secret") ||
                 lowName.contains("token") ||
+                lowName.contains("password") ||
                 lowName.contains("credential")
             if (excludeSensitive && isSensitive) continue
 

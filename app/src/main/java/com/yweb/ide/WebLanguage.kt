@@ -632,6 +632,18 @@ class WebLanguage(
         "gap", "border-radius", "transform", "filter", "backdrop-filter", "font-family"
     )
 
+    private fun findLastPhpOpen(ctx: String): Int {
+        var idx = ctx.lastIndexOf("<?")
+        while (idx >= 0) {
+            if (!ctx.startsWith("<?xml", idx, ignoreCase = true)) {
+                return idx
+            }
+            if (idx == 0) break
+            idx = ctx.lastIndexOf("<?", idx - 1)
+        }
+        return -1
+    }
+
     private fun detectContextMode(content: ContentReference, lineIdx: Int, beforeOnLine: String, ext: String): String {
         if (ext == "css") return "css"
         if (ext == "sql") return "sql"
@@ -647,7 +659,7 @@ class WebLanguage(
         val ctx = sb.toString()
 
         if (ext == "php") {
-            val openPhp = maxOf(ctx.lastIndexOf("<?php"), ctx.lastIndexOf("<?="))
+            val openPhp = findLastPhpOpen(ctx)
             val closePhp = ctx.lastIndexOf("?>")
             if (openPhp > closePhp) return "php"
         }
