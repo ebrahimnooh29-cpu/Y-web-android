@@ -4811,40 +4811,38 @@ class MainActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
 
         if (isDesktopPreviewMode) {
-            // Desktop mode (fixed v4.2.3): v4.2.2 only called
-            // setInitialScale(), which does NOT change the layout width when
-            // the page has <meta name="viewport" content="width=device-width">.
-            // The page kept laying out at phone width (fields stacked
-            // vertically, huge text) while the badge falsely showed "28%".
-            // Real desktop mode needs BOTH:
-            //  1) the page itself laid out at 1280 CSS px (done by
-            //     enforceDesktopViewport() rewriting the viewport meta), and
-            //  2) that 1280px layout fitted into the screen width.
-            // For (2) we use the classic approach: temporarily inflate the
-            // WebView to the physical width of 1280 CSS px, load the page,
-            // then shrink the VIEW with scaleX/scaleY while pinning it to
-            // the top-start corner and clipping in the parent — the page
-            // fills the screen edge-to-edge (no corner shrink, no black
-            // border) and touch/pinch still work on the scaled view.
-            val desktopCssWidth = 1280f
-            val targetWidthPx = (desktopCssWidth * density).toInt().coerceAtLeast(parentW)
-            val fitScale = (parentW.toFloat() / targetWidthPx.toFloat()).coerceIn(0.2f, 1.0f)
+            // Desktop mode (fixed v4.2.4): the WebView itself MUST stay at
+            // MATCH_PARENT / scale 1.0 — v4.2.3 inflated it to ~3400x5200
+            // physical px and scaled it down, which exceeds the GPU texture
+            // limit on phones and rendered as a BLACK screen (the console
+            // proved innerWidth really was 1280px, so the layout was right
+            // but nothing was drawn).
+            // Correct approach (what desktop Chrome on Android does):
+            //  1) Keep the view screen-sized. setInitialScale(100) so there
+            //     is no double-zoom.
+            //  2) Force the PAGE to lay out at 1280 CSS px by rewriting its
+            //     viewport meta to width=1280 (enforceDesktopViewport).
+            //  3) With useWideViewPort + loadWithOverviewMode the WebView
+            //     then automatically scales that 1280px-wide page down to
+            //     fit the screen width — filling the whole view, no black
+            //     borders, pinch/pan keep working natively.
+            // The badge percentage is just parentW / (1280 * density).
+            val targetWidthPx = (1280f * density).toInt().coerceAtLeast(parentW)
+            val fitScale = (parentW.toFloat() / targetWidthPx.toFloat()).coerceIn(0.15f, 1.0f)
             desktopFitScale = fitScale
             desktopViewportApplied = false
             desktopViewportVerifyAttempts = 0
             val lp = (previewWebView.layoutParams as? FrameLayout.LayoutParams)
                 ?: FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            // Inflate to the physical 1280px width so the page really lays
-            // out at 1280 CSS px, then scale the view down to fit the screen.
-            lp.width = targetWidthPx
-            lp.height = ((parentH.toFloat() / fitScale).toInt()).coerceAtLeast(parentH)
-            lp.gravity = Gravity.TOP or Gravity.START
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.gravity = Gravity.NO_GRAVITY
             previewWebView.layoutParams = lp
-            previewWebView.scaleX = fitScale
-            previewWebView.scaleY = fitScale
+            previewWebView.scaleX = 1f
+            previewWebView.scaleY = 1f
             previewWebView.pivotX = 0f
             previewWebView.pivotY = 0f
-            previewWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            previewWebView.setLayerType(View.LAYER_TYPE_NONE, null)
             try {
                 previewWebView.setInitialScale(100)
             } catch (_: Exception) { }
@@ -4852,7 +4850,7 @@ class MainActivity : AppCompatActivity() {
 
             if (log) {
                 val pct = (fitScale * 100f).toInt()
-                appendConsole("INFO", "وضع الحاسوب: ضبط العرض على 1280px وتصغيره لملاءمة الشاشة ($pct%)")
+                appendConsole("INFO", "وضع الحاسوب: عرض الصفحة 1280px مصغّراً لملاءمة الشاشة ($pct%)")
             }
             enforceDesktopViewport()
         } else {
@@ -4883,11 +4881,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     // Forces the loaded page to lay out at 1280 CSS px by rewriting/creating
-    // the viewport meta tag, then verifies window.innerWidth. If the page
-    // ignores the meta (rare), the inflated+scaled WebView still gives a
-    // 1280px layout viewport because useWideViewPort is on and the view is
-    // physically 1280 CSS px wide. The verification result is logged so the
-    // user can confirm from the console that desktop mode really engaged.
+    // the viewport meta tag to width=1280, then verifies window.innerWidth.
+    // The WebView stays screen-sized; with useWideViewPort +
+    // loadWithOverviewMode it automatically scales the 1280px-wide page to
+    // fit the screen. The verification result is logged so the user can
+    // confirm from the console that desktop mode really engaged.
     private fun enforceDesktopViewport() {
         if (!::previewWebView.isInitialized || !isDesktopPreviewMode) return
         try {

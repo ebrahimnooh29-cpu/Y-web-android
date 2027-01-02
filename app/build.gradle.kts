@@ -37,8 +37,8 @@ android {
         applicationId = "com.yweb.ide"
         minSdk = 24
         targetSdk = 34
-        versionCode = 423
-        versionName = "4.2.3"
+        versionCode = 424
+        versionName = "4.2.4"
     }
 
     signingConfigs {
