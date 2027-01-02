@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="yweb_bg">#1E1E1E</color>
-    <color name="yweb_sidebar">#252526</color>
-    <color name="yweb_activity">#333333</color>
-    <color name="yweb_accent">#007ACC</color>
-    <color name="yweb_teal">#4EC9B0</color>
-</resources>

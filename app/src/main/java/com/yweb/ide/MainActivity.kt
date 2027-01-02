@@ -809,6 +809,15 @@ class MainActivity : AppCompatActivity() {
             setEditorLanguage(webLanguage)
             typefaceText = Typeface.MONOSPACE
             typefaceLineNumber = Typeface.MONOSPACE
+            // v4.2.1 editor comfort: slightly taller lines for touch reading,
+            // line numbers always visible, larger selection handles.
+            isLineNumberEnabled = true
+            isFirstLineNumberAlwaysVisible = true
+            setLineNumberMarginLeft(dp(4).toFloat())
+            setPadding(dp(2), dp(4), dp(2), dp(4))
+            try { setCursorWidth(dp(2).toFloat()) } catch (_: Exception) { }
+            try { setTextSize(editorFontSize) } catch (_: Exception) { }
+            try { setLineSpacingMultiplier(1.15f) } catch (_: Exception) { }
         }
 
         try {
@@ -1964,6 +1973,10 @@ class MainActivity : AppCompatActivity() {
 
         isProgrammaticEdit = true
         codeEditor.setText(tab.buffer)
+        // Re-attach the language so highlighting/completion refresh for the
+        // new tab's extension (previously only the extension field changed,
+        // leaving the previous file's language active after a tab switch).
+        codeEditor.setEditorLanguage(webLanguage)
         isProgrammaticEdit = false
 
         val (badgeLabel, _) = fileBadge(tab.file)
@@ -2079,23 +2092,34 @@ class MainActivity : AppCompatActivity() {
         val offset = computeCursorOffset(full)
         val before = full.substring(0, offset.coerceIn(0, full.length))
 
-        if (ext == "php") {
-            var openPhp = before.lastIndexOf("<?")
-            while (openPhp >= 0 && before.startsWith("<?xml", openPhp, ignoreCase = true)) {
-                openPhp = if (openPhp == 0) -1 else before.lastIndexOf("<?", openPhp - 1)
+        // Walk every <? ... ?> / <script> / <style> boundary before the cursor
+        // and take the innermost open region. The old "last open vs last close"
+        // check failed for PHP files whose text contains the literal strings
+        // "<script" or "<style" inside PHP code (or a stray "?>" inside a PHP
+        // string), which made HTML chips (class="", id="", href="") appear
+        // inside pure PHP code. A PHP file with no open tag before the cursor
+        // is treated as PHP (implicit open), matching the highlighter.
+        var mode = if (ext == "php") "php" else "html"
+        var i = 0
+        val n = before.length
+        while (i < n) {
+            when {
+                before.startsWith("<?xml", i, ignoreCase = true) -> i += 5
+                before.startsWith("<?=", i) || before.startsWith("<?php", i, ignoreCase = true) ||
+                    before.startsWith("<?", i) -> {
+                    mode = "php"; i += 2
+                }
+                before.startsWith("?>", i) -> {
+                    if (ext == "php") mode = "html" else mode = "html"; i += 2
+                }
+                before.startsWith("<script", i, ignoreCase = true) -> { mode = "js"; i += 7 }
+                before.startsWith("</script>", i, ignoreCase = true) -> { mode = if (ext == "php") "php" else "html"; i += 9 }
+                before.startsWith("<style", i, ignoreCase = true) -> { mode = "css"; i += 6 }
+                before.startsWith("</style>", i, ignoreCase = true) -> { mode = if (ext == "php") "php" else "html"; i += 8 }
+                else -> i++
             }
-            val closePhp = before.lastIndexOf("?>")
-            if (openPhp > closePhp) return "php"
         }
-        val openScript = before.lastIndexOf("<script", ignoreCase = true)
-        val closeScript = before.lastIndexOf("</script>", ignoreCase = true)
-        if (openScript > closeScript) return "js"
-
-        val openStyle = before.lastIndexOf("<style", ignoreCase = true)
-        val closeStyle = before.lastIndexOf("</style>", ignoreCase = true)
-        if (openStyle > closeStyle) return "css"
-
-        return "html"
+        return mode
     }
 
     private fun currentLineBeforeCursor(): String {
@@ -2141,7 +2165,7 @@ class MainActivity : AppCompatActivity() {
         val symItems = when (mode) {
             "css" -> listOf("{", "}", ":", ";", "#", ".", "@media", "flex", "grid", "var(--)", "!important")
             "js" -> listOf("(", ")", "{", "}", "[", "]", ";", "=>", "=", ".", "const ")
-            "php" -> listOf("$", "->", "=>", "::", ";", "<?php ?>", "echo ", "\$_POST", "prepare()")
+            "php" -> listOf("$", "->", "=>", "::", ";", "<?php ?>", "echo ", "\$_POST", "\$_GET", "??", "===", "!==", "prepare()", "json_encode()", "htmlspecialchars()")
             "sql" -> listOf("*", "=", ",", ";", "SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "JOIN")
             "json" -> listOf("{", "}", "[", "]", ":", ",", "\"", "true", "null")
             else -> listOf("<", ">", "/", "=", "\"", "'", "class=\"\"", "id=\"\"", "href=\"\"", "src=\"\"")
@@ -4751,20 +4775,30 @@ class MainActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
 
         if (isDesktopPreviewMode) {
+            // Desktop mode (fixed v4.2.1): keep the WebView MATCH_PARENT so its
+            // surface is never larger than the screen (the old code inflated
+            // height to ~4000px+, which exceeded the hardware texture limit
+            // and rendered as a black screen). Instead we shrink the page
+            // visually with a transform scale and let the wide viewport +
+            // desktop UA make media queries see a 1280px-wide layout.
             val desktopCssWidth = 1280f
             val targetWidthPx = (desktopCssWidth * density).toInt().coerceAtLeast(parentW)
             val fitScale = (parentW.toFloat() / targetWidthPx.toFloat()).coerceIn(0.2f, 1.0f)
-            val targetHeightPx = (parentH.toFloat() / fitScale).toInt().coerceAtLeast(parentH)
-
             val lp = (previewWebView.layoutParams as? FrameLayout.LayoutParams)
-                ?: FrameLayout.LayoutParams(targetWidthPx, targetHeightPx)
-            lp.width = targetWidthPx
-            lp.height = targetHeightPx
+                ?: FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.height = ViewGroup.LayoutParams.MATCH_PARENT
             previewWebView.layoutParams = lp
-            previewWebView.pivotX = 0f
+            // Scale around the top-start corner; the WebView itself scrolls
+            // internally so the shrunken page stays fully pannable.
+            val rtl = previewWebView.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            previewWebView.pivotX = if (rtl) parentW.toFloat() else 0f
             previewWebView.pivotY = 0f
             previewWebView.scaleX = fitScale
             previewWebView.scaleY = fitScale
+            // Software layer avoids the "black screen" rasterization bug when
+            // a scaled WebView is drawn by hardware acceleration.
+            previewWebView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             previewWebView.requestLayout()
 
             if (log) {
@@ -4778,6 +4812,7 @@ class MainActivity : AppCompatActivity() {
             lp.width = ViewGroup.LayoutParams.MATCH_PARENT
             lp.height = ViewGroup.LayoutParams.MATCH_PARENT
             previewWebView.layoutParams = lp
+            previewWebView.setLayerType(View.LAYER_TYPE_NONE, null)
             previewWebView.scaleX = 1f
             previewWebView.scaleY = 1f
             previewWebView.pivotX = 0f
@@ -4816,6 +4851,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         applyPreviewViewportMode(log = true)
+        // Changing the UA only affects the NEXT load, so reload the current
+        // page — otherwise the old mobile rendering (or a black frame left
+        // by the layout change) stays visible until a manual refresh.
+        val currentUrl = previewWebView.url
+        if (!currentUrl.isNullOrBlank() && currentUrl != "about:blank") {
+            previewWebView.loadUrl(currentUrl)
+        } else if (previewOverlay.visibility == View.VISIBLE) {
+            reloadPreviewCurrentTarget()
+        }
     }
 
     private fun showTermuxRunCommandDialog() {

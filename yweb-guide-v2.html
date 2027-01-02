@@ -275,6 +275,8 @@ li { margin-bottom: 5px; }
         <button class="tab-btn" data-target="sec-ai" onclick="switchTab(this)">مساعد Gemini</button>
         <button class="tab-btn" data-target="sec-github" onclick="switchTab(this)">GitHub والعمل الجماعي</button>
         <button class="tab-btn" data-target="sec-troubleshooting" onclick="switchTab(this)">الأخطاء والحلول</button>
+        <button class="tab-btn" data-target="sec-preview-editor" onclick="switchTab(this)">وضع الحاسوب والمحرر</button>
+        <button class="tab-btn" data-target="sec-php-diagnostics" onclick="switchTab(this)">تشخيصات PHP والاقتراحات</button>
         <button class="tab-btn" data-target="sec-checklist" onclick="switchTab(this)">ما الجديد</button>
       </div>
     </div>
@@ -528,11 +530,100 @@ git add . &amp;&amp; git commit -m "sync from Y-web" &amp;&amp; git push origin 
       </div>
     </section>
 
+    <!-- وضع الحاسوب والمحرر (v4.2.1) -->
+    <section id="sec-preview-editor" class="panel-section">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>1. وضع الحاسوب في المعاينة (زر الشاشة 🖥)</h2>
+          <p>زر <strong>🖥</strong> في شريط المعاينة يفعّل وضع الحاسوب بعرض <strong>1280px</strong> لترى كيف يظهر موقعك على الشاشات الكبيرة، وزر <strong>📱</strong> يعيد وضع الهاتف.</p>
+          <ul>
+            <li>عند التفعيل يتغيّر وكيل المتصفح إلى وكيل سطح مكتب (Chrome على Linux) وتُعاد تحميل الصفحة الحالية تلقائياً حتى يسري العرض الجديد فوراً دون انتظار تحديث يدوي.</li>
+            <li>يُصغّر التطبيق الصفحة بنسبة مئوية تظهر في شارة التكبير (مثل <code>Desktop</code> أو نسبة التصغير) مع بقاء التمرير والتحريك داخل الصفحة نفسها، فيمكنك التنقل بحرية داخل الموقع المصغّر.</li>
+            <li>إذا ظهرت الصفحة سوداء قديماً فسببها كان تضخيم ارتفاع المعاينة لأكثر من حدّ رسم الجهاز؛ أُصلح ذلك في هذه النسخة فتبقى المعاينة بحجم الشاشة وتُصغّر بصرياً فقط.</li>
+          </ul>
+          <div class="alert ok">نصيحة: فعّل وضع الحاسوب قبل فحص تصميمك المتجاوب (Media Queries) حتى ترى التخطيط الكامل كما على الحاسوب، ثم عد لوضع الهاتف لفحص الجوال.</div>
+        </article>
+
+        <article class="card searchable">
+          <h2>2. تكبير وتصغير المعاينة</h2>
+          <ul>
+            <li>استخدم قرص الإصبعين (Pinch) داخل المعاينة أو الأزرار العائمة <code>−</code> و<code>+</code> مع نسبة التكبير المعروضة.</li>
+            <li>النقر على نسبة التكبير يعيدها إلى <code>100%</code>.</li>
+            <li>زر <code>↻</code> الأخضر يعيد تحميل الصفحة الحالية من نفس الخادم (المدمج أو Termux PHP حسب الإعداد).</li>
+          </ul>
+        </article>
+
+        <article class="card searchable">
+          <h2>3. محرر الأكواد: القراءة واللمس</h2>
+          <ul>
+            <li>أرقام الأسطر ظاهرة دائماً مع ارتفاع سطر مريح للقراءة باللمس ومؤشر نص أوضح.</li>
+            <li>حجم خط المحرر من الإعدادات بأزرار <code>−</code> و<code>+</code> (10–24sp) ويُحفظ تلقائياً.</li>
+            <li><strong>التفاف الأسطر (Word Wrap)</strong> من الإعدادات لمنع التمرير الأفقي الطويل في الأسطر العريضة.</li>
+            <li>أزرار الصوت تحرّك المؤشر يميناً/يساراً أو أعلى/أسفل حسب إعداداتك أثناء التحرير.</li>
+          </ul>
+        </article>
+
+        <article class="card searchable">
+          <h2>4. تبديل التبويبات ولغة الملف</h2>
+          <p>عند فتح أو تبديل أي تبويب يُفعّل التطبيق لغة الملف الصحيحة فوراً (HTML/CSS/JS/PHP/SQL/JSON) لتلوين وإكمال دقيقين. إذا لاحظت بقاء تلوين ملف سابق بعد التبديل فأعد فتح الملف من المستكشف.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- تشخيصات PHP والاقتراحات (v4.2.1) -->
+    <section id="sec-php-diagnostics" class="panel-section">
+      <div class="grid">
+        <article class="card searchable">
+          <h2>1. لماذا اختفت خطوط الأخطاء الخاطئة في PHP؟</h2>
+          <p>التشخيص القديم كان يفحص كل سطر منفرداً فيُعلم عن «نقص فاصلة منقوطة» على أسطرٍ هي أصلاً تتمّة لجملة طويلة ممتدة على أسطر (شرط <code>if</code> ملفوف، تعبير ثلاثي <code>? :</code>، أو استدعاء دالة مقسوم).</p>
+          <ul>
+            <li>الآن تُجمّع الأسطر في <strong>جمل منطقية</strong> وتُفحص الجملة كاملة: لا يُبلَّغ إلا إذا بدأت جملة جديدة بينما السابقة لم تُغلق بـ <code>;</code>.</li>
+            <li>الأسطر داخل الأقواس <code>( )</code> أو الأقواس المربعة <code>[ ]</code> والأسطر المنتهية بمعامل (<code>=</code>، <code>&amp;&amp;</code>، <code>||</code>، <code>??</code>، <code>-&gt;</code>…) لا تُعتبر أخطاء.</li>
+            <li>الأقواس المعقوفة داخل النصوص والتعليقات (مثل <code>"{$id}"</code>) لا تفسد عدّ توازن الأقواس بعد الآن.</li>
+          </ul>
+          <pre>&lt;?php
+$looksLikeJson = in_array($contentType, ['application/json'], true)
+    || preg_match('/^\s*(?:[{[])/', $raw) === 1;   // سطر ممتد صحيح — لا خطأ
+
+$id = is_string($idValue)
+    ? filter_var($idValue, FILTER_VALIDATE_INT)
+    : false;                                       // ثلاثي ممتد صحيح — لا خطأ
+
+$name = trim($nameValue)                           // خطأ حقيقي: ينقصها ;
+echo $name;                                        // يُبلَّغ هنا بدقة</pre>
+        </article>
+
+        <article class="card searchable">
+          <h2>2. الإصلاح السريع لا يكسر الأسطر الممتدة</h2>
+          <p>زر <strong>إصلاح سريع</strong> في لوحة المشاكل يطبّق نفس منطق التجميع: يضيف <code>;</code> فقط لنهاية الجملة الناقصة فعلياً، ولا يلمس أسطر التتمّة أو الأسطر داخل الأقواس. العملية كلها تبقى قابلة للتراجع بـ <code>↶</code>.</p>
+        </article>
+
+        <article class="card searchable">
+          <h2>3. اقتراحات السياق حسب موضع المؤشر</h2>
+          <ul>
+            <li>داخل كود <strong>PHP</strong> تظهر اقتراحات PHP فقط (Prepared Statements، <code>json_encode/decode</code>، <code>filter_var</code>، <code>password_hash</code>، الجلسات…) ولا تظهر اقتراحات HTML مثل <code>class=""</code> إطلاقاً.</li>
+            <li>داخل <code>&lt;script&gt;</code> تظهر اقتراحات JavaScript، وداخل <code>&lt;style&gt;</code> اقتراحات CSS، وباقي الملف HTML.</li>
+            <li>الكشف يعتمد على آخر منطقة مفتوحة قبل المؤشر (<code>&lt;?php</code> / <code>&lt;script&gt;</code> / <code>&lt;style&gt;</code>) فلا تنخدع بوجود نصوص مشابهة داخل سلاسل PHP.</li>
+          </ul>
+          <div class="alert ok">جرّب: اكتب <code>$stmt = $mysqli-&gt;prepare(</code> ثم انظر شريط الاقتراحات — ستجد أدوات PHP جاهزة بدل اقتراحات HTML.</div>
+        </article>
+
+        <article class="card searchable">
+          <h2>4. شريط الرموز السفلي</h2>
+          <p>الشريط السفلي يعرض رموز اللغة الحالية: في PHP تجد <code>$</code> و<code>-&gt;</code> و<code>??</code> و<code>===</code> و<code>prepare()</code> و<code>json_encode()</code>، وفي HTML تجد <code>class=""</code> و<code>id=""</code> و<code>href=""</code>. يمكن إخفاء الشريطين (الاقتراحات والرموز) بشكل مستقل من الإعدادات.</p>
+        </article>
+      </div>
+    </section>
+
     <!-- قائمة الإصلاحات -->
     <section id="sec-checklist" class="panel-section">
       <article class="card searchable">
         <h2>أبرز إصلاحات الترابط في هذه النسخة</h2>
         <div class="checklist">
+          <label><input type="checkbox" checked> إصلاح وضع الحاسوب في المعاينة: إلغاء تضخيم ارتفاع WebView المسبب للشاشة السوداء، تصغير بصري آمن مع طبقة برمجية، وإعادة تحميل تلقائية بعد تغيير وكيل المتصفح (v4.2.1)</label>
+          <label><input type="checkbox" checked> إصلاح اقتراحات المحرر: كشف سياق PHP/HTML/JS/CSS بمسح متسلسل للمناطق المفتوحة فلا تظهر اقتراحات HTML داخل كود PHP، مع توسيع اقتراحات PHP (JSON والتحقق والجلسات وكلمات المرور)</label>
+          <label><input type="checkbox" checked> إعادة كتابة تشخيصات PHP بتجميع الجمل عبر الأسطر: لا أخطاء وهمية على الأسطر الممتدة، والإصلاح السريع يضيف <code>;</code> للجملة الناقصة فقط</label>
+          <label><input type="checkbox" checked> تحسين محرر الأكواد: أرقام أسطر دائمة، ارتفاع سطر مريح، مؤشر أوضح، وتفعيل لغة الملف فوراً عند تبديل التبويبات</label>
           <label><input type="checkbox" checked> استبدال مجلد <code>DemoProject</code> الافتراضي بمجلد <code>YwebGuide</code> الذي يضم ملفات الشرح الحقيقية للتطبيق</label>
           <label><input type="checkbox" checked> إصلاح خطأ المعاينة عبر التحقق من هوية المشروع (<code>.yweb_ws_id</code>) واختيار <code>index.php/html</code> الصحيح</label>
           <label><input type="checkbox" checked> إضافة مجلد <code>YwebWorkspace/database</code> المركزي مع الحفظ الآمن والمزامنة التلقائية مع Termux</label>

@@ -658,20 +658,27 @@ class WebLanguage(
         sb.append(beforeOnLine)
         val ctx = sb.toString()
 
-        if (ext == "php") {
-            val openPhp = findLastPhpOpen(ctx)
-            val closePhp = ctx.lastIndexOf("?>")
-            if (openPhp > closePhp) return "php"
+        // v4.2.1: sequential scan of <? ?> / <script> / <style> boundaries so
+        // the innermost region wins. The old lastIndexOf comparison returned
+        // "html" for pure-PHP files that merely contain the text "<script"
+        // inside a PHP string, offering HTML attribute completions there.
+        var mode = if (ext == "php") "php" else "html"
+        var i = 0
+        val n = ctx.length
+        while (i < n) {
+            when {
+                ctx.startsWith("<?xml", i, ignoreCase = true) -> i += 5
+                ctx.startsWith("<?=", i) || ctx.startsWith("<?php", i, ignoreCase = true) ||
+                    ctx.startsWith("<?", i) -> { mode = "php"; i += 2 }
+                ctx.startsWith("?>", i) -> { mode = "html"; i += 2 }
+                ctx.startsWith("<script", i, ignoreCase = true) -> { mode = "js"; i += 7 }
+                ctx.startsWith("</script>", i, ignoreCase = true) -> { mode = if (ext == "php") "php" else "html"; i += 9 }
+                ctx.startsWith("<style", i, ignoreCase = true) -> { mode = "css"; i += 6 }
+                ctx.startsWith("</style>", i, ignoreCase = true) -> { mode = if (ext == "php") "php" else "html"; i += 8 }
+                else -> i++
+            }
         }
-        val openScript = ctx.lastIndexOf("<script", ignoreCase = true)
-        val closeScript = ctx.lastIndexOf("</script>", ignoreCase = true)
-        if (openScript > closeScript) return "js"
-
-        val openStyle = ctx.lastIndexOf("<style", ignoreCase = true)
-        val closeStyle = ctx.lastIndexOf("</style>", ignoreCase = true)
-        if (openStyle > closeStyle) return "css"
-
-        return "html"
+        return mode
     }
 
     companion object {
@@ -694,7 +701,15 @@ class WebLanguage(
             }
             return when (mode) {
                 "js" -> listOf("console.log();", "fetch(\"api.php\")", "const ", "let ", "async function () {}", "document.querySelector(\"\")", "addEventListener(\"click\", () => {})")
-                "php" -> listOf("->prepare(\$sql);", "->execute([]);", "->fetchAll(PDO::FETCH_ASSOC)", "->fetch_assoc()", "\$_POST['']", "\$_GET['']", "json_encode()", "header(\"Content-Type: application/json\");")
+                "php" -> listOf(
+                    "->prepare(\$sql);", "->execute([]);", "->fetchAll(PDO::FETCH_ASSOC)", "->fetch_assoc()",
+                    "\$_POST['']", "\$_GET['']", "\$_REQUEST['']", "\$_FILES['']",
+                    "json_encode()", "json_decode(\$raw, true)", "header(\"Content-Type: application/json\");",
+                    "http_response_code(200);", "isset(\$x) ? ", "empty(\$x)", "trim(\$x)",
+                    "filter_var(\$x, FILTER_VALIDATE_EMAIL)", "password_hash(\$pw, PASSWORD_DEFAULT)",
+                    "session_start();", "try { } catch (Throwable \$e) { }", "throw new Exception('');",
+                    "require_once __DIR__ . '/';", "echo htmlspecialchars(\$x, ENT_QUOTES, 'UTF-8');"
+                )
                 "sql" -> listOf("SELECT * FROM ", "WHERE id = ?", "INSERT INTO ", "UPDATE ", "DELETE FROM ", "ORDER BY id DESC;", "NOT NULL", "PRIMARY KEY")
                 "json" -> listOf("\"ok\": true", "\"items\": []", "\"name\": \"\"", "true", "false", "null")
                 else -> listOf("class=\"\"", "id=\"\"", "href=\"style.css\"", "src=\"app.js\"", "method=\"POST\"", "type=\"text\"", "required", "placeholder=\"\"")
@@ -1343,6 +1358,30 @@ class WebLanguage(
             "file_put_contents(\"\", )" to "Write file contents",
             "file_exists(\"\")" to "Check if file exists",
             "move_uploaded_file(, )" to "Save uploaded file",
+            // v4.2.1 additions for everyday student PHP APIs
+            "filter_var(, FILTER_VALIDATE_INT)" to "Validate integer",
+            "filter_var(, FILTER_VALIDATE_EMAIL)" to "Validate email",
+            "filter_var(, FILTER_SANITIZE_NUMBER_INT)" to "Keep digits only",
+            "password_hash(, PASSWORD_DEFAULT)" to "Hash password securely",
+            "password_verify(, )" to "Verify password hash",
+            "preg_match(\"\", )" to "Regex match",
+            "preg_replace(\"\", \"\", )" to "Regex replace",
+            "strtolower(trim())" to "Normalize text input",
+            "htmlspecialchars(, ENT_QUOTES, \"UTF-8\")" to "Escape HTML output",
+            "is_string() ?  : \"\"" to "Safe string fallback",
+            "is_int() ?  : 0" to "Safe integer fallback",
+            "\$_SESSION[''] = " to "Store session value",
+            "throw new Exception(\"\")" to "Throw exception",
+            "error_log()" to "Write to PHP error log",
+            "mb_strlen(, \"UTF-8\")" to "Arabic-safe string length",
+            "date(\"Y-m-d H:i:s\")" to "Current date-time",
+            "time()" to "Current Unix timestamp",
+            "rand(1, 100)" to "Random integer",
+            "array_values()" to "Re-index array values",
+            "in_array(, , true)" to "Strict in-array check",
+            "json_last_error_msg()" to "Last JSON error message",
+            "http_response_code(404)" to "404 status",
+            "http_response_code(500)" to "500 status",
             "base64_encode()" to "Base64 encode", "base64_decode()" to "Base64 decode",
             "htmlspecialchars(, ENT_QUOTES, 'UTF-8')" to "Prevent XSS output",
             "strip_tags()" to "Remove HTML tags", "filter_var(, FILTER_VALIDATE_EMAIL)" to "Validate input",
