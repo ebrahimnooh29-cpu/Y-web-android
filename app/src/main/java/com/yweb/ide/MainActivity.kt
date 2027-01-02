@@ -1438,8 +1438,7 @@ class MainActivity : AppCompatActivity() {
         val dbDir = dbSyncManager.ensureDatabaseDir(workspaceBaseDir)
         val dbFiles = dbSyncManager.listDatabaseFiles(workspaceBaseDir)
         val dbInfo = TextView(this).apply {
-            text = "${dbDir.absolutePath}
-الملفات المخزّنة: ${dbFiles.size} ملف (.sql / .sqlite / .db)"
+            text = "${dbDir.absolutePath}\nالملفات المخزّنة: ${dbFiles.size} ملف (.sql / .sqlite / .db)"
             setTextColor(colTeal)
             textSize = 11f
             setLineSpacing(dp(2).toFloat(), 1f)
@@ -2018,7 +2017,8 @@ class MainActivity : AppCompatActivity() {
             val canon = try { tab.file.canonicalPath } catch (_: Exception) { tab.file.absolutePath }
             val diskText = foldingManager.unfoldAllInText(canon, tab.buffer)
             tab.file.writeText(diskText)
-            externalUriByTempPath[canon]?.let { extUri ->
+            val extUri = externalUriByTempPath[canon]
+            if (extUri != null) {
                 try {
                     contentResolver.openOutputStream(extUri, "wt")?.use { out ->
                         out.write(diskText.toByteArray(Charsets.UTF_8))
@@ -2391,8 +2391,7 @@ class MainActivity : AppCompatActivity() {
                                 }
                                 showStyledConfirmDialog(
                                     title = "خادم Termux يخدم مشروعاً مختلفاً",
-                                    message = "الخادم الشغال حالياً على $host:$port لا يخدم مجلد «${projectRoot.name}»، لذلك ظهر لك ملف آخر.
-هل تريد إعادة تشغيل خادم Termux PHP على المشروع الحالي؟",
+                                    message = "الخادم الشغال حالياً على $host:$port لا يخدم مجلد «${projectRoot.name}»، لذلك ظهر لك ملف آخر.\nهل تريد إعادة تشغيل خادم Termux PHP على المشروع الحالي؟",
                                     positiveText = "تشغيل على ${projectRoot.name}",
                                     negativeText = "لاحقاً",
                                     onPositive = { restartTermuxServerForCurrentProject() }

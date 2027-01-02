@@ -254,15 +254,15 @@ class GitSyncManager(
         val qBind = escapeShell("$host:$port")
         val qPortMatch = escapeShell(":$port")
         return buildString {
-            append("printf 'Y-web Active Project: %s\n' $qPath; ")
+            append("printf 'Y-web Active Project: %s\\n' $qPath; ")
             append("for pid in \$(pgrep -x php 2>/dev/null || true); do ")
-            append("if tr '\0' ' ' < "/proc/\$pid/cmdline" 2>/dev/null | grep -qF -- $qPortMatch; then ")
-            append("kill "\$pid" 2>/dev/null || true; ")
+            append("if tr '\\0' ' ' < \"/proc/\$pid/cmdline\" 2>/dev/null | grep -qF -- $qPortMatch; then ")
+            append("kill \"\$pid\" 2>/dev/null || true; ")
             append("fi; ")
             append("done; sleep 0.3; ")
             if (startMariaDb) {
                 append("if command -v mariadbd-safe >/dev/null 2>&1 && ! mariadb-admin -h 127.0.0.1 -P 3306 -u root ping >/dev/null 2>&1; then ")
-                append("mariadbd-safe --datadir="\$PREFIX/var/lib/mysql" >/dev/null 2>&1 & sleep 2; ")
+                append("mariadbd-safe --datadir=\"\$PREFIX/var/lib/mysql\" >/dev/null 2>&1 & sleep 2; ")
                 append("fi; ")
             }
             append("php -S $qBind -t $qPath")
